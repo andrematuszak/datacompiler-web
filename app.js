@@ -7,11 +7,11 @@ const RATE = { transcribe: 0.02, translate: 0.05 };
 const DIFFICULTY = { fiscal: 1.0, legal: 1.3, handwriting: 1.6, other: 1.0 };
 const LANGS = ["Chinese (Simplified)", "French", "English", "German", "Spanish", "Italian", "Polish", "Turkish", "Lithuanian"];
 const LANGUAGE_CODES = { "Chinese (Simplified)": "zh", French: "fr", English: "en", German: "de", Spanish: "es", Italian: "it", Polish: "pl", Turkish: "tr", Lithuanian: "lt" };
-const FORMATS = ["PDF (text)", "PDF (layer)", "DOCX", "TXT", "XLIFF"];
+const FORMATS = ["PDF", "DOCX", "TXT", "XLIFF"];   // "PDF" maps to the pdf_layer / pdf_text artifact chosen per document
 const FIRST_PAGE_ONLY_THRESHOLD = 10 * 1024 * 1024;   // keep equal to the API constants
 // Output formats and target languages that really work today. Everything else stays in the
 // lists but invites users to contact us when selected. Edit these sets as features ship.
-const AVAILABLE_FORMATS = new Set(["PDF (text)", "PDF (layer)"]);
+const AVAILABLE_FORMATS = new Set(["PDF"]);
 const AVAILABLE_TARGET_LANGUAGES = new Set(["English", "French", "Chinese (Simplified)"]);
 const outputFormatNotice = (name) => `${name} isn't available as an output format yet. Contact us for pricing and delivery date.`;
 const targetLanguageNotice = (name) => `${name} isn't available as a target language yet. Contact us for pricing and delivery date.`;
@@ -179,7 +179,7 @@ function resetForNewFile() {
 function setCompileTranslateOptions(visible) {
   const options = $("translate-options");
   options.setAttribute("aria-hidden", String(!visible));
-  $("compile-cards").querySelector('[data-option="translate"]').setAttribute("aria-expanded", String(visible));
+  document.querySelector('.compile-card[data-option="translate"]').setAttribute("aria-expanded", String(visible));
 }
 
 function populateCompileLanguages(sourceLanguage, selected, query = "") {
@@ -232,9 +232,9 @@ async function process(file) {
   processingController?.abort();          // a newer file replaces the one in progress
   const controller = new AbortController();
   processingController = controller;
-  resetForNewFile();
-  showProcessing();
   try {
+    resetForNewFile();
+    showProcessing();
     if (firstPageOnlyConfirmed) {
       $("drop").querySelector("span").textContent =
         "File is too large and only a single page will be processed";
@@ -727,6 +727,11 @@ function render(result) {
   const kind = documentInfo.kind || result.kind || "other";
   const isScannedDocument = documentInfo.mode === "scan" ||
     ["printed_scan", "handwriting", "scan"].includes(kind);
+  // One "PDF" entry in the UI; the artifact behind it is the server default, else layer for scans, text otherwise.
+  const pdfKey = ["pdf_layer", "pdf_text"].includes(documentInfo.default_output_format)
+    ? documentInfo.default_output_format
+    : (isScannedDocument ? "pdf_layer" : "pdf_text");
+  const pdfKeyFor = (format) => (format === "PDF" ? pdfKey : null);
 
   const noTranscriptionNeeded = documentInfo.transcription_needed === false;
   $("source-status").textContent = noTranscriptionNeeded
@@ -743,16 +748,16 @@ function render(result) {
     el("div", {}, el("strong", {}, String(words)), el("span", {}, "words")),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
   const updateTranscriptionReduction = (format) => {
-    const formatKey = { "PDF (layer)": "pdf_layer", "PDF (text)": "pdf_text" }[format];
+    const formatKey = pdfKeyFor(format);
     const output = formatKey ? documentInfo.output_formats?.[formatKey] : null;
     let percent = null;
     if (output?.generated === true) {
       percent = finitePercent(output.reduction_percent);
     } else if (output?.generated === false) {
       percent = finitePercent(output.reduction_percent);
-      if (percent === null && format === "PDF (layer)") percent = 0;
+      if (percent === null && formatKey === "pdf_layer") percent = 0;
     } else if (isScannedDocument) {
-      percent = format === "PDF (layer)" && !output ? 0 : null;
+      percent = formatKey === "pdf_layer" && !output ? 0 : null;
     } else if (!output && formatKey === documentInfo.default_output_format) {
       percent = finitePercent(documentInfo.reduction_percent);
     } else if (!output && documentInfo.size_reduction_basis === "transcription") {
@@ -765,7 +770,7 @@ function render(result) {
     stats.push(metrics[1]);
     const reductionMetric = sizeReductionMetric(
       percent,
-      format === "PDF (layer)"
+      formatKey === "pdf_layer"
         ? output?.generated === true
           ? "Generated PDF (layer) size compared with the source PDF."
           : "No PDF (layer) artifact was generated; no size reduction is expected."
@@ -821,14 +826,7 @@ function render(result) {
     }
   }
 
-  const sourceFormats = documentInfo.document_type === "spreadsheet"
-    ? FORMATS.filter((format) => format !== "PDF (layer)")
-    : [...FORMATS];
-  const outputFormatLabels = { pdf_layer: "PDF (layer)", pdf_text: "PDF (text)" };
-  const serverDefault = documentInfo.default_output_format;
-  const defaultFormat = outputFormatLabels[serverDefault] ||
-    (isScannedDocument ? "PDF (layer)" : "PDF (text)");
-  fillSelect($("transcribe-format"), sourceFormats, defaultFormat);
+  fillSelect($("transcribe-format"), FORMATS, "PDF");
   $("transcribe-format").parentElement.hidden = false;
   const transcriptionAction = $("transcribe-action");
   const transcriptionDelivery = $("transcription-delivery");
@@ -844,7 +842,7 @@ function render(result) {
     if (noTranscriptionNeeded) {
       sourceStatus.textContent = sourceStatusText;
       sourceStatus.className = sourceStatusClass;
-      const formatKey = { "PDF (layer)": "pdf_layer", "PDF (text)": "pdf_text" }[format];
+      const formatKey = pdfKeyFor(format);
       const output = formatKey ? documentInfo.output_formats?.[formatKey] : null;
       if (output?.generated === true && output.url) {
         transcriptionAction.textContent = "Download";
@@ -881,7 +879,7 @@ function render(result) {
   const availableLanguages = LANGS.filter((item) => LANGUAGE_CODES[item] !== sourceCode && item.toLowerCase() !== language.toLowerCase());
   fillSelect($("target-language"), availableLanguages, defaultTarget);
   $("target-language").parentElement.hidden = false;
-  fillSelect($("translation-format"), FORMATS, "PDF (text)");
+  fillSelect($("translation-format"), FORMATS, "PDF");
   $("translation-format").parentElement.hidden = false;
   const translationStatus = $("translation-status");
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
@@ -913,7 +911,7 @@ function render(result) {
       (translation.target_language === selected ? translation : null);
     const freeDownloadUrl = selectedTranslation?.status === "ready"
       && selectedTranslation.preview_has_blurred_words === false
-      && formatName === "PDF (text)"
+      && formatName === "PDF"
       ? selectedTranslation.document?.url
       : null;
     if (freeDownloadUrl) {
