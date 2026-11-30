@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Source+Serif+4:wght@400;600&display=swap">
 </head>
 <body>
-  <header><div class="wrap"><a class="logo" href="/">DataCompiler</a><nav aria-label="Main navigation"><a href="/pricing.html">Pricing</a><a href="/guides.html">Guides</a><a href="/contact.html">Contact</a><a href="/clients.html">Clients</a><a href="/professionals.html">Professionals</a><a href="/faq.html">FAQ</a><a href="/fr/" hreflang="fr">FR</a></nav></div></header>
+  <header><div class="wrap"><a class="logo" href="/" aria-label="DataCompiler home"><img src="/logo.png" alt="DataCompiler" width="104" height="40"></a><nav aria-label="Main navigation"><a href="/pricing.html">Pricing</a><a href="/guides.html">Guides</a><a href="/contact.html">Contact</a><a href="/clients.html">Clients</a><a href="/professionals.html">Professionals</a><a href="/faq.html">FAQ</a><a href="/fr/" hreflang="fr">FR</a></nav></div></header>
   <main class="wrap">
     <h1 class="sr-only">Document transcription and translation service</h1>
     <section id="upload-panel" class="upload-panel" aria-label="Upload a document">
@@ -35,27 +35,20 @@
       </div>
       <p id="error" class="status warn" hidden role="alert"></p>
     </section>
-    <section id="compile-options" class="compile-options" aria-labelledby="compile-options-title" hidden>
-      <p class="eyebrow">Your document is ready to compile</p>
-      <h2 id="compile-options-title">Choose what to apply</h2>
-      <p class="compile-options-intro">Select any combination, or compile the document as it is.</p>
-      <p id="compile-analysis-status" class="compile-analysis-status" role="status" hidden></p>
+    <section id="compile-options" class="compile-options" aria-label="Compilation options" hidden>
+      <p id="compile-analysis-status" class="compile-analysis-status" role="status"></p>
       <div id="compile-cards" class="compile-cards" role="group" aria-label="Compilation options">
-        <button class="compile-card" type="button" data-option="clean" aria-pressed="false">
-          <span class="compile-card-number">01</span><strong>Clean</strong><span>Improve the document for a clearer result.</span>
-        </button>
-        <button class="compile-card" type="button" data-option="compress" aria-pressed="false">
-          <span class="compile-card-number">02</span><strong>Compress</strong><span>Reduce the file size while preserving readability.</span>
-        </button>
-        <button class="compile-card" type="button" data-option="translate" aria-pressed="false" aria-controls="translate-options" aria-expanded="false">
-          <span class="compile-card-number">03</span><strong>Translate</strong><span>Produce a document in another language.</span>
-        </button>
-      </div>
-      <div id="translate-options" class="translate-options" aria-hidden="true">
-        <label for="compile-language-search">Find a language</label>
-        <div class="language-picker">
-          <input id="compile-language-search" type="search" placeholder="English" autocomplete="off">
-          <select id="compile-target-language" aria-label="Translation language"></select>
+        <div class="compile-card" data-option="clean">
+          <button class="compile-card-toggle" type="button" aria-pressed="false"><strong>Clean</strong></button>
+        </div>
+        <div class="compile-card" data-option="compress">
+          <button class="compile-card-toggle" type="button" aria-pressed="false"><strong>Compress</strong></button>
+        </div>
+        <div class="compile-card" data-option="translate">
+          <button class="compile-card-toggle" type="button" aria-pressed="false" aria-controls="translate-options" aria-expanded="false"><strong>Translate</strong></button>
+          <div id="translate-options" class="translate-options" aria-hidden="true">
+            <select id="compile-target-language" aria-label="Translation language"></select>
+          </div>
         </div>
       </div>
       <button id="compile-action" class="action-button compile-action" type="button">Compile!</button>

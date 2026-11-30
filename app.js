@@ -129,26 +129,24 @@ function updateProcessingStage(stage) {
   };
   const message = messages[stage] || "Your document is being processed";
   $("drop").querySelector("span").textContent = message;
-  setCompileAnalysisStatus(message);
 }
 
 function setCompileAnalysisStatus(message = "") {
   const status = $("compile-analysis-status");
   status.textContent = message;
-  status.hidden = !message;
+  status.classList.toggle("idle", !message);   // keeps its height: the cards never move
 }
 
 function resetForNewFile() {
   compileSelections.clear();
-  document.querySelectorAll(".compile-card").forEach((card) => card.setAttribute("aria-pressed", "false"));
-  $("compile-language-search").value = "";
+  document.querySelectorAll(".compile-card").forEach((card) => {
+    card.classList.remove("selected");
+    card.querySelector(".compile-card-toggle").setAttribute("aria-pressed", "false");
+  });
   populateCompileLanguages("", "English");
   setCompileTranslateOptions(false);
   $("compile-options").hidden = false;
-  $("compile-options-title").textContent = "Choose what to apply";
-  $("compile-options").querySelector(".eyebrow").textContent = "Your document is being analysed";
-  $("compile-options").querySelector(".compile-options-intro").textContent = "Choose any combination while we prepare your document.";
-  setCompileAnalysisStatus("Analysing your document in the background…");
+  setCompileAnalysisStatus("Analyzing…");
   $("compile-action").textContent = "Compile!";
   $("compile-action").disabled = true;
   $("work").classList.remove("single-document-preview");
@@ -179,16 +177,14 @@ function resetForNewFile() {
 function setCompileTranslateOptions(visible) {
   const options = $("translate-options");
   options.setAttribute("aria-hidden", String(!visible));
-  document.querySelector('.compile-card[data-option="translate"]').setAttribute("aria-expanded", String(visible));
+  document.querySelector('.compile-card[data-option="translate"] .compile-card-toggle').setAttribute("aria-expanded", String(visible));
 }
 
-function populateCompileLanguages(sourceLanguage, selected, query = "") {
+function populateCompileLanguages(sourceLanguage, selected) {
   const sourceCode = LANGUAGE_CODES[sourceLanguage] || sourceLanguage;
-  const normalizedQuery = query.trim().toLowerCase();
+  const rank = (language) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(language); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
   const languages = LANGS.filter((language) => LANGUAGE_CODES[language] !== sourceCode)
-    .filter((language) => normalizedQuery ? language.toLowerCase().includes(normalizedQuery) : POPULAR_TARGET_LANGUAGES.includes(language));
-  // Keep the selected value visible when it is not in the default popular set.
-  if (selected && !languages.includes(selected) && LANGUAGE_CODES[selected] !== sourceCode) languages.unshift(selected);
+    .sort((x, y) => rank(x) - rank(y));   // most popular first, then the others in list order
   fillSelect($("compile-target-language"), languages, selected);
 }
 
@@ -199,9 +195,6 @@ function prepareCompileOptions(result) {
   const selectedLanguage = $("compile-target-language").value || defaultTarget;
   populateCompileLanguages(language, selectedLanguage === language ? defaultTarget : selectedLanguage);
   setCompileTranslateOptions(compileSelections.has("translate"));
-  $("compile-options-title").textContent = "Choose what to apply";
-  $("compile-options").querySelector(".eyebrow").textContent = "Your document is ready to compile";
-  $("compile-options").querySelector(".compile-options-intro").textContent = "Select any combination, or compile the document as it is.";
   setCompileAnalysisStatus("");
   $("compile-action").textContent = "Compile!";
   $("compile-action").disabled = false;
@@ -348,7 +341,7 @@ function renderCoreProgress(preview, mode) {
   // Keep the new choice screen visible while Core works. The former two-panel
   // progress preview is now shown only after the user presses Compile.
   setProgressMode(mode);
-  setCompileAnalysisStatus("Analysing your document in the background…");
+  setCompileAnalysisStatus("Analyzing…");
   return;
   const ratio = `${preview.width || 900} / ${preview.height || 1273}`;
   progressRendered = true;
@@ -952,19 +945,16 @@ function render(result) {
 
 const drop = $("drop"), input = $("file");
 document.querySelectorAll(".compile-card").forEach((card) => {
-  card.onclick = () => {
+  const toggle = card.querySelector(".compile-card-toggle");
+  toggle.onclick = () => {
     const option = card.dataset.option;
     const selected = !compileSelections.has(option);
     selected ? compileSelections.add(option) : compileSelections.delete(option);
-    card.setAttribute("aria-pressed", String(selected));
+    card.classList.toggle("selected", selected);
+    toggle.setAttribute("aria-pressed", String(selected));
     if (option === "translate") setCompileTranslateOptions(selected);
   };
 });
-$("compile-language-search").oninput = (event) => {
-  const selected = $("compile-target-language").value;
-  const language = renderedResult?.document?.source_language || renderedResult?.language || "";
-  populateCompileLanguages(language, selected, event.target.value);
-};
 $("compile-action").onclick = showCompiledDocument;
 drop.onclick = () => { if (!drop.classList.contains("processing-drop")) input.click(); };
 drop.onkeydown = (event) => { if ((event.key === "Enter" || event.key === " ") && !drop.classList.contains("processing-drop")) { event.preventDefault(); input.click(); } };
