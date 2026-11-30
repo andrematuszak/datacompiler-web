@@ -51,13 +51,21 @@ function finitePercent(value) {
   const percent = Number(value);
   return Number.isFinite(percent) ? percent : null;
 }
+let uploadedBytes = 0;   // size of the file the user dropped (set in process())
+function fmtBytes(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)} KB`;
+  return `${Math.round(n)} B`;
+}
 function sizeReductionMetric(percent, title) {
   if (percent === null) return null;
-  return el("div", {
-    className: `size-reduction${percent > 0 ? " reduced" : ""}`,
-    title,
-    "aria-label": `${percent}% size reduction. ${title}`,
-  }, el("strong", {}, `${percent}%`), el("span", {}, "size reduction"));
+  let label = `${percent}%`;   // fallback when the uploaded size is unknown
+  if (uploadedBytes > 0) {
+    // The after-size is derived from the reduction percentage reported by the pipeline.
+    label = percent === 0 ? fmtBytes(uploadedBytes) : `${fmtBytes(uploadedBytes)} → ${fmtBytes(Math.max(0, uploadedBytes * (1 - percent / 100)))}`;
+  }
+  return el("div", { className: `size-reduction${percent > 0 ? " reduced" : ""}`, title, "aria-label": `File size ${label}. ${title}` },
+    el("strong", {}, label));
 }
 function price(words, kind, service) { return euros((words || 0) * RATE[service] * (DIFFICULTY[kind] || 1)); }
 const REVIEW_STATUS = "Review needed!";
@@ -218,6 +226,7 @@ function showCompiledDocument() {
 
 async function process(file) {
   const isPdf = file.name.toLowerCase().endsWith(".pdf");
+  uploadedBytes = file.size;
   const firstPageOnlyConfirmed = isPdf && file.size > FIRST_PAGE_ONLY_THRESHOLD;
   const requestId = crypto.randomUUID().replace(/-/g, "");
   const generation = ++processingGeneration;
@@ -735,7 +744,7 @@ function render(result) {
   $("translation-status").hidden = false;
   $("translation-status").className = "result-heading warn";
   const metrics = [
-    el("div", {}, el("strong", {}, String(words)), el("span", {}, "words")),
+    el("div", { title: "words" }, el("strong", {}, `${words}w`)),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
   const updateTranscriptionReduction = (format) => {
     const formatKey = pdfKeyFor(format);
@@ -931,7 +940,7 @@ function render(result) {
       : translation.target_language === selected ? translation.reduction_percent : null;
     const translationReduction = finitePercent(translationReductionValue);
     const translationMetrics = [];
-    if (count) translationMetrics.push(el("div", {}, el("strong", {}, String(count)), el("span", {}, "estimated words")));
+    if (count) translationMetrics.push(el("div", { title: "estimated words" }, el("strong", {}, `~${count}w`)));
     const translationReductionMetric = sizeReductionMetric(
       translationReduction,
       "Translated PDF size compared with the uploaded file size."
@@ -1011,7 +1020,9 @@ function showZoomPage(pageNumber) {
   zoomPageCount.textContent = `${pageNumber} / ${zoomState.pageCount}`;
 }
 
+const ZOOM_ENABLED = false;   // enlarged preview switched off for now
 $("work").addEventListener("click", (event) => {
+  if (!ZOOM_ENABLED) return;
   const image = event.target.closest(".visual-frame img");
   if (!image || !zoomDialog) return;
   const documentInfo = renderedResult?.document || {};
