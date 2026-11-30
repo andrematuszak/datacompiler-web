@@ -35,8 +35,32 @@
       </div>
       <p id="error" class="status warn" hidden role="alert"></p>
     </section>
+    <section id="compile-options" class="compile-options" aria-labelledby="compile-options-title" hidden>
+      <p class="eyebrow">Your document is ready to compile</p>
+      <h2 id="compile-options-title">Choose what to apply</h2>
+      <p class="compile-options-intro">Select any combination, or compile the document as it is.</p>
+      <div class="compile-cards" role="group" aria-label="Compilation options">
+        <button class="compile-card" type="button" data-option="clean" aria-pressed="false">
+          <span class="compile-card-number">01</span><strong>Clean</strong><span>Improve the document for a clearer result.</span>
+        </button>
+        <button class="compile-card" type="button" data-option="compress" aria-pressed="false">
+          <span class="compile-card-number">02</span><strong>Compress</strong><span>Reduce the file size while preserving readability.</span>
+        </button>
+        <button class="compile-card" type="button" data-option="translate" aria-pressed="false" aria-controls="translate-options" aria-expanded="false">
+          <span class="compile-card-number">03</span><strong>Translate</strong><span>Produce a document in another language.</span>
+        </button>
+      </div>
+      <div id="translate-options" class="translate-options" aria-hidden="true">
+        <label for="compile-language-search">Find a language</label>
+        <div class="language-picker">
+          <input id="compile-language-search" type="search" placeholder="English" autocomplete="off">
+          <select id="compile-target-language" aria-label="Translation language"></select>
+        </div>
+      </div>
+      <button id="compile-action" class="action-button compile-action" type="button">Compile!</button>
+    </section>
     <div id="work" class="work" hidden>
-      <section class="panel" aria-label="Transcribed document">
+      <section id="source-panel" class="panel" aria-label="Transcribed document">
         <div id="source-visual" class="visual-frame"></div>
         <h2 id="source-status" class="result-heading"></h2>
         <div class="stats" id="stats"></div>
@@ -46,7 +70,7 @@
         </div>
         <p class="delivery-date" id="transcription-delivery"></p>
       </section>
-      <section class="panel" aria-label="Translation result">
+      <section id="translation-panel" class="panel" aria-label="Translation result">
         <div id="translation-visual" class="visual-frame"></div>
         <h2 id="translation-status" class="result-heading"></h2>
         <div class="stats translation-stats" id="translation-stats"></div>

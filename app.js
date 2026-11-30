@@ -27,6 +27,8 @@ let coreDone = false;
 let documentMode = null;     // "scan" or "native", known from the fast API
 let progressRatio = "900 / 1273";
 let renderedResult = null;
+const compileSelections = new Set();
+const POPULAR_TARGET_LANGUAGES = ["English", "French", "German", "Spanish", "Italian"];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -129,6 +131,10 @@ function updateProcessingStage(stage) {
 }
 
 function resetForNewFile() {
+  $("compile-options").hidden = true;
+  $("work").classList.remove("single-document-preview");
+  $("source-panel").hidden = false;
+  $("translation-panel").hidden = false;
   $("work").hidden = true;                     // back to the upload view, as on a fresh page
   $("upload-panel").hidden = false;
   $("drop").classList.add("processing-drop");
@@ -149,6 +155,50 @@ function resetForNewFile() {
   $("source-visual").style.removeProperty("aspect-ratio");
   $("translation-visual").replaceChildren();
   $("translation-visual").className = "visual-frame";
+}
+
+function setCompileTranslateOptions(visible) {
+  const options = $("translate-options");
+  options.setAttribute("aria-hidden", String(!visible));
+  $("compile-cards").querySelector('[data-option="translate"]').setAttribute("aria-expanded", String(visible));
+}
+
+function populateCompileLanguages(sourceLanguage, selected, query = "") {
+  const sourceCode = LANGUAGE_CODES[sourceLanguage] || sourceLanguage;
+  const normalizedQuery = query.trim().toLowerCase();
+  const languages = LANGS.filter((language) => LANGUAGE_CODES[language] !== sourceCode)
+    .filter((language) => normalizedQuery ? language.toLowerCase().includes(normalizedQuery) : POPULAR_TARGET_LANGUAGES.includes(language));
+  // Keep the selected value visible when it is not in the default popular set.
+  if (selected && !languages.includes(selected) && LANGUAGE_CODES[selected] !== sourceCode) languages.unshift(selected);
+  fillSelect($("compile-target-language"), languages, selected);
+}
+
+function prepareCompileOptions(result) {
+  const language = result.document?.source_language || result.language || "";
+  const sourceCode = result.document?.source_language_code || LANGUAGE_CODES[language] || "";
+  const defaultTarget = String(sourceCode).toLowerCase().startsWith("en") ? "French" : "English";
+  compileSelections.clear();
+  document.querySelectorAll(".compile-card").forEach((card) => card.setAttribute("aria-pressed", "false"));
+  $("compile-language-search").value = "";
+  populateCompileLanguages(language, defaultTarget);
+  setCompileTranslateOptions(false);
+  $("compile-options").hidden = false;
+  $("work").hidden = true;
+}
+
+function showCompiledDocument() {
+  const translate = compileSelections.has("translate");
+  const chosenLanguage = $("compile-target-language").value;
+  if (translate && chosenLanguage && $("target-language").value !== chosenLanguage) {
+    $("target-language").value = chosenLanguage;
+    $("target-language").dispatchEvent(new Event("change"));
+  }
+  $("compile-options").hidden = true;
+  const work = $("work");
+  work.classList.add("single-document-preview");
+  $("source-panel").hidden = translate;
+  $("translation-panel").hidden = !translate;
+  work.hidden = false;
 }
 
 async function process(file) {
@@ -870,10 +920,25 @@ function render(result) {
 
   $("translation-visual").replaceWith(makeVisualFrame(result));
   $("upload-panel").hidden = true;
-  $("work").hidden = false;
+  prepareCompileOptions(result);
 }
 
 const drop = $("drop"), input = $("file");
+document.querySelectorAll(".compile-card").forEach((card) => {
+  card.onclick = () => {
+    const option = card.dataset.option;
+    const selected = !compileSelections.has(option);
+    selected ? compileSelections.add(option) : compileSelections.delete(option);
+    card.setAttribute("aria-pressed", String(selected));
+    if (option === "translate") setCompileTranslateOptions(selected);
+  };
+});
+$("compile-language-search").oninput = (event) => {
+  const selected = $("compile-target-language").value;
+  const language = renderedResult?.document?.source_language || renderedResult?.language || "";
+  populateCompileLanguages(language, selected, event.target.value);
+};
+$("compile-action").onclick = showCompiledDocument;
 drop.onclick = () => { if (!drop.classList.contains("processing-drop")) input.click(); };
 drop.onkeydown = (event) => { if ((event.key === "Enter" || event.key === " ") && !drop.classList.contains("processing-drop")) { event.preventDefault(); input.click(); } };
 input.onchange = () => input.files[0] && process(input.files[0]);
