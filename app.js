@@ -127,16 +127,35 @@ function updateProcessingStage(stage) {
     preparing_preview: "Preparing your preview…",
     translation: "Translating the preview…",
   };
-  $("drop").querySelector("span").textContent = messages[stage] || "Your document is being processed";
+  const message = messages[stage] || "Your document is being processed";
+  $("drop").querySelector("span").textContent = message;
+  setCompileAnalysisStatus(message);
+}
+
+function setCompileAnalysisStatus(message = "") {
+  const status = $("compile-analysis-status");
+  status.textContent = message;
+  status.hidden = !message;
 }
 
 function resetForNewFile() {
-  $("compile-options").hidden = true;
+  compileSelections.clear();
+  document.querySelectorAll(".compile-card").forEach((card) => card.setAttribute("aria-pressed", "false"));
+  $("compile-language-search").value = "";
+  populateCompileLanguages("", "English");
+  setCompileTranslateOptions(false);
+  $("compile-options").hidden = false;
+  $("compile-options-title").textContent = "Choose what to apply";
+  $("compile-options").querySelector(".eyebrow").textContent = "Your document is being analysed";
+  $("compile-options").querySelector(".compile-options-intro").textContent = "Choose any combination while we prepare your document.";
+  setCompileAnalysisStatus("Analysing your document in the background…");
+  $("compile-action").textContent = "Compile!";
+  $("compile-action").disabled = true;
   $("work").classList.remove("single-document-preview");
   $("source-panel").hidden = false;
   $("translation-panel").hidden = false;
   $("work").hidden = true;                     // back to the upload view, as on a fresh page
-  $("upload-panel").hidden = false;
+  $("upload-panel").hidden = true;
   $("drop").classList.add("processing-drop");
   $("drop").querySelector("strong").textContent = "Treatment in progress…";
   $("drop").querySelector("span").textContent = "Your document is being processed";
@@ -177,11 +196,15 @@ function prepareCompileOptions(result) {
   const language = result.document?.source_language || result.language || "";
   const sourceCode = result.document?.source_language_code || LANGUAGE_CODES[language] || "";
   const defaultTarget = String(sourceCode).toLowerCase().startsWith("en") ? "French" : "English";
-  compileSelections.clear();
-  document.querySelectorAll(".compile-card").forEach((card) => card.setAttribute("aria-pressed", "false"));
-  $("compile-language-search").value = "";
-  populateCompileLanguages(language, defaultTarget);
-  setCompileTranslateOptions(false);
+  const selectedLanguage = $("compile-target-language").value || defaultTarget;
+  populateCompileLanguages(language, selectedLanguage === language ? defaultTarget : selectedLanguage);
+  setCompileTranslateOptions(compileSelections.has("translate"));
+  $("compile-options-title").textContent = "Choose what to apply";
+  $("compile-options").querySelector(".eyebrow").textContent = "Your document is ready to compile";
+  $("compile-options").querySelector(".compile-options-intro").textContent = "Select any combination, or compile the document as it is.";
+  setCompileAnalysisStatus("");
+  $("compile-action").textContent = "Compile!";
+  $("compile-action").disabled = false;
   $("compile-options").hidden = false;
   $("work").hidden = true;
 }
@@ -240,6 +263,7 @@ async function process(file) {
       : `${error.message || "Processing failed."} Please try again, or write to contact@data-compiler.com.`;
     $("error").hidden = false;
     $("work").hidden = true;
+    $("compile-options").hidden = true;
     $("upload-panel").hidden = false;
     $("drop").classList.remove("processing-drop");
     $("drop").querySelector("strong").textContent = "Drop a file";
@@ -321,6 +345,11 @@ function makeProgressFlow(ratio, mode) {
 }
 
 function renderCoreProgress(preview, mode) {
+  // Keep the new choice screen visible while Core works. The former two-panel
+  // progress preview is now shown only after the user presses Compile.
+  setProgressMode(mode);
+  setCompileAnalysisStatus("Analysing your document in the background…");
+  return;
   const ratio = `${preview.width || 900} / ${preview.height || 1273}`;
   progressRendered = true;
   progressRatio = ratio;
