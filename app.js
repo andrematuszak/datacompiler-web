@@ -27,7 +27,6 @@ let coreDone = false;
 let documentMode = null;     // "scan" or "native", known from the fast API
 let progressRatio = "900 / 1273";
 let renderedResult = null;
-const compileSelections = new Set();
 const POPULAR_TARGET_LANGUAGES = ["English", "French", "German", "Spanish", "Italian"];
 
 function el(tag, props = {}, ...children) {
@@ -117,110 +116,68 @@ function absoluteArtifactUrls(result, api) {
     resolve(translation.document);
   });
 }
-function showProcessing() {
+function showProcessing(message = "") {
   $("error").hidden = true;
   const drop = $("drop");
   drop.classList.add("processing-drop");
-  drop.querySelector("strong").textContent = "Treatment in progress…";
-  drop.querySelector("span").textContent = "Your document is being processed";
+  drop.querySelector("strong").textContent = "Analyzing…";
+  const note = drop.querySelector("span");
+  note.textContent = message;
+  note.hidden = !message;                 // only the large-file notice ever shows here
   drop.querySelector("small").hidden = true;
+  $("analyze-bar").hidden = false;
 }
 
-function updateProcessingStage(stage) {
-  const messages = {
-    queued: "Upload received; preparing the page…",
-    opening: "Opening the document…",
-    extracting_text: "Reading the document text…",
-    ocr: "Recognizing text on the first page…",
-    preparing_preview: "Preparing your preview…",
-    translation: "Translating the preview…",
-  };
-  const message = messages[stage] || "Your document is being processed";
-  $("drop").querySelector("span").textContent = message;
-}
+function updateProcessingStage() { /* stage messages are no longer shown: the screen only says "Analyzing…" */ }
 
-function setCompileAnalysisStatus(message = "") {
-  const status = $("compile-analysis-status");
-  status.textContent = message;
-  status.classList.toggle("idle", !message);   // keeps its height: the cards never move
-}
-
-function resetForNewFile() {
-  compileSelections.clear();
-  document.querySelectorAll(".compile-card").forEach((card) => {
-    card.classList.remove("selected");
-    card.querySelector(".compile-card-toggle").setAttribute("aria-pressed", "false");
+// ---- Document tools (Clean / Compress / Compile), shown in the preview toolbar ----
+const activeTools = new Set();
+let toolsGeneration = 0;
+function syncToolButtons() {
+  document.querySelectorAll(".tool-button").forEach((button) => {
+    const on = activeTools.has(button.dataset.tool);
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-pressed", String(on));
   });
-  populateCompileLanguages("", "English");
-  setCompileTranslateOptions(false);
-  $("compile-options").hidden = false;
-  setCompileAnalysisStatus("Analyzing…");
-  $("compile-action").textContent = "Compile!";
-  $("compile-action").disabled = true;
-  $("work").classList.remove("single-document-preview");
+}
+function resetForNewFile() {
+  activeTools.clear();
+  syncToolButtons();
+  toolsGeneration++;
+  const work = $("work");
+  work.classList.remove("single-document-preview", "is-reloading");
+  work.hidden = true;
   $("source-panel").hidden = false;
   $("translation-panel").hidden = false;
-  $("work").hidden = true;                     // back to the upload view, as on a fresh page
-  $("upload-panel").hidden = true;
-  $("drop").classList.add("processing-drop");
-  $("drop").querySelector("strong").textContent = "Treatment in progress…";
-  $("drop").querySelector("span").textContent = "Your document is being processed";
-  $("drop").querySelector("small").hidden = true;
+  $("upload-panel").hidden = false;           // the drop zone shows "Analyzing…" while Core works
   $("error").hidden = true;
-  $("source-status").textContent = "";
-  $("source-status").hidden = true;
-  $("translation-status").textContent = "";
-  $("translation-status").hidden = true;
-  $("stats").replaceChildren();
-  $("stats").hidden = true;
-  $("translation-stats").replaceChildren();
-  $("translation-stats").hidden = true;
-  $("source-visual").replaceChildren();        // otherwise renderCoreProgress keeps the previous file's row
+  for (const id of ["source-status", "translation-status", "stats", "translation-stats"]) {
+    $(id).textContent = ""; $(id).replaceChildren(); $(id).hidden = true;
+  }
+  $("source-visual").replaceChildren();
   $("source-visual").classList.remove("diagnostic-flow-frame");
   $("source-visual").style.removeProperty("aspect-ratio");
   $("translation-visual").replaceChildren();
   $("translation-visual").className = "visual-frame";
 }
-
-function setCompileTranslateOptions(visible) {
-  const options = $("translate-options");
-  options.setAttribute("aria-hidden", String(!visible));
-  document.querySelector('.compile-card[data-option="translate"] .compile-card-toggle').setAttribute("aria-expanded", String(visible));
+async function reloadWithTools() {
+  const work = $("work");
+  const generation = ++toolsGeneration;
+  work.classList.add("is-reloading");
+  // TODO(core): send [...activeTools] to Core here and re-render() with the response
+  // (new preview, new word count, new file size). For now only the reload effect is shown.
+  await sleep(700);
+  if (generation === toolsGeneration) work.classList.remove("is-reloading");
 }
-
-function populateCompileLanguages(sourceLanguage, selected) {
-  const sourceCode = LANGUAGE_CODES[sourceLanguage] || sourceLanguage;
-  const rank = (language) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(language); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
-  const languages = LANGS.filter((language) => LANGUAGE_CODES[language] !== sourceCode)
-    .sort((x, y) => rank(x) - rank(y));   // most popular first, then the others in list order
-  fillSelect($("compile-target-language"), languages, selected);
-}
-
-function prepareCompileOptions(result) {
-  const language = result.document?.source_language || result.language || "";
-  const sourceCode = result.document?.source_language_code || LANGUAGE_CODES[language] || "";
-  const defaultTarget = String(sourceCode).toLowerCase().startsWith("en") ? "French" : "English";
-  const selectedLanguage = $("compile-target-language").value || defaultTarget;
-  populateCompileLanguages(language, selectedLanguage === language ? defaultTarget : selectedLanguage);
-  setCompileTranslateOptions(compileSelections.has("translate"));
-  setCompileAnalysisStatus("");
-  $("compile-action").textContent = "Compile!";
-  $("compile-action").disabled = false;
-  $("compile-options").hidden = false;
-  $("work").hidden = true;
-}
-
-function showCompiledDocument() {
-  const translate = compileSelections.has("translate");
-  const chosenLanguage = $("compile-target-language").value;
+function showPreview() {
   const originalLanguage = renderedResult?.document?.source_language || renderedResult?.language || "Unknown";
-  $("compile-options").hidden = true;
   const work = $("work");
   work.classList.add("single-document-preview");
   const target = $("target-language");
-  target.value = translate && chosenLanguage ? chosenLanguage : originalLanguage;
+  target.value = originalLanguage;
   if (!target.value) target.selectedIndex = 0;
-  target.dispatchEvent(new Event("change"));   // picks the transcription or translation view
+  target.dispatchEvent(new Event("change"));   // starts on the original document (transcription view)
+  $("upload-panel").hidden = true;
   work.hidden = false;
 }
 
@@ -237,8 +194,7 @@ async function process(file) {
     resetForNewFile();
     showProcessing();
     if (firstPageOnlyConfirmed) {
-      $("drop").querySelector("span").textContent =
-        "File is too large and only a single page will be processed";
+      showProcessing("File is too large and only a single page will be processed");
       await sleep(5000);
       if (generation !== processingGeneration || controller.signal.aborted) return;
       showProcessing();
@@ -264,12 +220,13 @@ async function process(file) {
       : `${error.message || "Processing failed."} Please try again, or write to contact@data-compiler.com.`;
     $("error").hidden = false;
     $("work").hidden = true;
-    $("compile-options").hidden = true;
     $("upload-panel").hidden = false;
     $("drop").classList.remove("processing-drop");
     $("drop").querySelector("strong").textContent = "Drop a file";
     $("drop").querySelector("span").textContent = "or click to upload";
+    $("drop").querySelector("span").hidden = false;
     $("drop").querySelector("small").hidden = true;
+    $("analyze-bar").hidden = true;
   } finally {
     if (processingController === controller) processingController = null;
     input.value = "";   // lets the user pick the same file again from the file dialog
@@ -346,10 +303,9 @@ function makeProgressFlow(ratio, mode) {
 }
 
 function renderCoreProgress(preview, mode) {
-  // Keep the new choice screen visible while Core works. The former two-panel
-  // progress preview is now shown only after the user presses Compile.
+  // The former two-panel
+  // progress preview is no longer shown: the drop zone only says "Analyzing…".
   setProgressMode(mode);
-  setCompileAnalysisStatus("Analyzing…");
   return;
   const ratio = `${preview.width || 900} / ${preview.height || 1273}`;
   progressRendered = true;
@@ -962,22 +918,18 @@ function render(result) {
 
   $("translation-visual").replaceWith(makeVisualFrame(result));
   $("upload-panel").hidden = true;
-  prepareCompileOptions(result);
+  showPreview();
 }
 
 const drop = $("drop"), input = $("file");
-document.querySelectorAll(".compile-card").forEach((card) => {
-  const toggle = card.querySelector(".compile-card-toggle");
-  toggle.onclick = () => {
-    const option = card.dataset.option;
-    const selected = !compileSelections.has(option);
-    selected ? compileSelections.add(option) : compileSelections.delete(option);
-    card.classList.toggle("selected", selected);
-    toggle.setAttribute("aria-pressed", String(selected));
-    if (option === "translate") setCompileTranslateOptions(selected);
+document.querySelectorAll(".tool-button").forEach((button) => {
+  button.onclick = () => {
+    const tool = button.dataset.tool;
+    activeTools.has(tool) ? activeTools.delete(tool) : activeTools.add(tool);
+    syncToolButtons();
+    reloadWithTools();
   };
 });
-$("compile-action").onclick = showCompiledDocument;
 drop.onclick = () => { if (!drop.classList.contains("processing-drop")) input.click(); };
 drop.onkeydown = (event) => { if ((event.key === "Enter" || event.key === " ") && !drop.classList.contains("processing-drop")) { event.preventDefault(); input.click(); } };
 input.onchange = () => input.files[0] && process(input.files[0]);
