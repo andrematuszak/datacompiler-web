@@ -60,11 +60,10 @@ function sizeReductionMetric(percent, title) {
   }, el("strong", {}, `${percent}%`), el("span", {}, "size reduction"));
 }
 function price(words, kind, service) { return euros((words || 0) * RATE[service] * (DIFFICULTY[kind] || 1)); }
+const REVIEW_STATUS = "Review needed!";
 function statusText(state, noun) {
-  if (state === "ready") return `${noun} is ready!`;
-  if (state === "needs_review") return `${noun} needs human review`;
   if (state === "error") return `${noun} could not be completed`;
-  return `${noun} is being processed`;
+  return REVIEW_STATUS;   // ready, needs_review or still processing: same label for now
 }
 function deliveryDate(words) {
   // Planning estimate: a reviewer can handle about 2,500 words per working day.
@@ -77,7 +76,8 @@ function deliveryDate(words) {
     date.setDate(date.getDate() + 1);
     if (date.getDay() !== 0 && date.getDay() !== 6) remaining--;
   }
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];   // fixed 3-letter months ("Sept" in en-GB otherwise)
+  return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
 }
 function fillSelect(select, options = [], selectedValue) {
   select.replaceChildren(...options.map((value) => el("option", { value, selected: value === selectedValue }, value)));
@@ -205,15 +205,14 @@ function prepareCompileOptions(result) {
 function showCompiledDocument() {
   const translate = compileSelections.has("translate");
   const chosenLanguage = $("compile-target-language").value;
-  if (translate && chosenLanguage && $("target-language").value !== chosenLanguage) {
-    $("target-language").value = chosenLanguage;
-    $("target-language").dispatchEvent(new Event("change"));
-  }
+  const originalLanguage = renderedResult?.document?.source_language || renderedResult?.language || "Unknown";
   $("compile-options").hidden = true;
   const work = $("work");
   work.classList.add("single-document-preview");
-  $("source-panel").hidden = translate;
-  $("translation-panel").hidden = !translate;
+  const target = $("target-language");
+  target.value = translate && chosenLanguage ? chosenLanguage : originalLanguage;
+  if (!target.value) target.selectedIndex = 0;
+  target.dispatchEvent(new Event("change"));   // picks the transcription or translation view
   work.hidden = false;
 }
 
@@ -728,15 +727,13 @@ function render(result) {
 
   const noTranscriptionNeeded = documentInfo.transcription_needed === false;
   $("source-status").textContent = noTranscriptionNeeded
-    ? "Transcribed document is ready!"
+    ? REVIEW_STATUS
     : statusText(transcription.status, documentInfo.processing_label || "Transcription");
   $("source-status").hidden = false;
-  $("source-status").className = `result-heading ${transcription.status === "ready" ? "ok" : "warn"}`;
-  $("translation-status").textContent = translation.status === "ready"
-    ? "Translated document is ready!"
-    : statusText(translation.status, "Translation");
+  $("source-status").className = "result-heading warn";
+  $("translation-status").textContent = statusText(translation.status, "Translation");
   $("translation-status").hidden = false;
-  $("translation-status").className = `result-heading ${translation.status === "ready" ? "ok" : "warn"}`;
+  $("translation-status").className = "result-heading warn";
   const metrics = [
     el("div", {}, el("strong", {}, String(words)), el("span", {}, "words")),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
@@ -860,17 +857,22 @@ function render(result) {
     }
     sourceStatus.textContent = sourceStatusText;
     sourceStatus.className = sourceStatusClass;
-    transcriptionAction.textContent = `Transcribe for ${price(words, kind, "transcribe")}`;
+    transcriptionAction.textContent = `Download for ${price(words, kind, "transcribe")}`;
     transcriptionAction.href = `/pricing.html?service=transcription&format=${encodeURIComponent($("transcribe-format").value)}`;
   };
   $("transcribe-format").onchange = updateTranscriptionOffer;
   updateTranscriptionOffer();
-  $("transcription-delivery").textContent = `Delivery date: ${deliveryDate(words)}`;
+  $("transcription-delivery").textContent = `Delivery: ${deliveryDate(words)}`;
   const rawSourceCode = documentInfo.source_language_code || Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === language.toLowerCase())?.[1] || language;
   const sourceCode = ({ french: "fr", english: "en", chinese: "zh", "chinese (simplified)": "zh" })[String(rawSourceCode).toLowerCase()] || String(rawSourceCode).split("-")[0].toLowerCase();
   const defaultTarget = sourceCode === "en" ? "French" : "English";
   const availableLanguages = LANGS.filter((item) => LANGUAGE_CODES[item] !== sourceCode && item.toLowerCase() !== language.toLowerCase());
-  fillSelect($("target-language"), availableLanguages, defaultTarget);
+  const rankLanguage = (item) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(item); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
+  // Original language first (back to plain transcription), then the targets, most popular first.
+  const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
+  fillSelect($("target-language"), viewLanguages, defaultTarget);
+  fillSelect($("source-view-language"), viewLanguages, language);
+  $("source-view-language").parentElement.hidden = false;
   $("target-language").parentElement.hidden = false;
   fillSelect($("translation-format"), FORMATS, "PDF");
   $("translation-format").parentElement.hidden = false;
@@ -878,6 +880,13 @@ function render(result) {
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
   const updateTranslationOffer = (event) => {
     const selected = $("target-language").value;
+    $("source-view-language").value = selected;
+    if ($("work").classList.contains("single-document-preview")) {
+      const original = selected === language;
+      $("source-panel").hidden = !original;        // original language = the transcription view
+      $("translation-panel").hidden = original;
+      if (original) return;
+    }
     const languageNotice = AVAILABLE_TARGET_LANGUAGES.has(selected) ? null : targetLanguageNotice(selected);
     const formatName = $("translation-format").value;
     const formatNotice = AVAILABLE_FORMATS.has(formatName) ? null : outputFormatNotice(formatName);
@@ -888,7 +897,7 @@ function render(result) {
     const translationDelivery = $("translation-delivery");
     const pricingUrl = `/pricing.html?language=${encodeURIComponent(LANGUAGE_CODES[selected] || selected)}&format=${encodeURIComponent(formatName)}`;
     const setPaidOffer = () => {
-      translationAction.textContent = `Translate for ${price(words, kind, "translate")}`;
+      translationAction.textContent = `Download for ${price(words, kind, "translate")}`;
       translationAction.href = pricingUrl;
       translationDelivery.hidden = false;
     };
@@ -930,7 +939,11 @@ function render(result) {
     if (translationReductionMetric) translationMetrics.push(translationReductionMetric);
     $("translation-stats").replaceChildren(...translationMetrics);
     $("translation-stats").hidden = false;
-    translationDelivery.textContent = `Delivery date: ${deliveryDate(count || words)}`;
+    translationDelivery.textContent = `Delivery: ${deliveryDate(count || words)}`;
+  };
+  $("source-view-language").onchange = () => {
+    $("target-language").value = $("source-view-language").value;
+    updateTranslationOffer();
   };
   $("target-language").onchange = updateTranslationOffer;
   $("translation-format").onchange = updateTranslationOffer;

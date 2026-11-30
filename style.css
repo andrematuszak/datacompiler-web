@@ -244,15 +244,23 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .compile-action{margin-top:28px;border:0;cursor:pointer;padding-inline:38px}.compile-action:disabled{cursor:wait;opacity:.6;box-shadow:none}
 @media(max-width:700px){.compile-cards{grid-template-columns:1fr}.compile-card{aspect-ratio:auto;min-height:150px}}
 
-/* ===== Compiled result: one document, one header line (stats | status | selects + button) ===== */
-.work.single-document-preview{max-width:980px}
-.work.single-document-preview .panel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"stats status actions" "visual visual visual" "delivery delivery delivery";column-gap:20px;row-gap:18px;align-items:center;padding:14px 20px}
-.work.single-document-preview .panel .stats{grid-area:stats;flex-wrap:nowrap;gap:20px;min-height:0;margin:0;padding:0}
+/* ===== Compiled result: wide window, one toolbar line, tall page(s) to scroll ===== */
+.work.single-document-preview{width:min(90vw,1600px);max-width:none;margin-left:calc(50% - min(90vw,1600px)/2);margin-right:0}
+.work.single-document-preview .panel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"stats status actions" "visual visual visual";column-gap:20px;row-gap:24px;align-items:center;padding:14px 22px 28px}
+.work.single-document-preview .panel .stats{grid-area:stats;justify-self:start;flex-wrap:nowrap;gap:20px;min-height:0;margin:0;padding:0}
 .work.single-document-preview .panel .stats>div:not(:first-child):not(.size-reduction){display:none}
-.work.single-document-preview .panel .result-heading{grid-area:status;margin:0;min-height:0;font-size:16px}
-.work.single-document-preview .panel .offer-row,.work.single-document-preview .panel .translation-actions{grid-area:actions;display:flex;flex-wrap:nowrap;gap:10px;margin:0;padding:0}
-.work.single-document-preview .panel .format-controls{flex-wrap:nowrap}
+.work.single-document-preview .panel .result-heading{grid-area:status;justify-self:center;max-width:42ch;margin:0;min-height:0;font-size:18px;font-weight:700;text-align:center}
+.work.single-document-preview .panel .offer-row,.work.single-document-preview .panel .translation-actions{grid-area:actions;justify-self:end;display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-end;gap:10px;margin:0;padding:0}
+.work.single-document-preview .panel .format-controls{display:flex;flex-wrap:nowrap;gap:10px}
 .work.single-document-preview .panel .target-language>span{display:none}
-.work.single-document-preview .panel .visual-frame{grid-area:visual}
-.work.single-document-preview .panel .delivery-date{grid-area:delivery;margin:0;text-align:center}
-@media(max-width:760px){.work.single-document-preview .panel{grid-template-columns:1fr;grid-template-areas:"stats" "status" "actions" "visual" "delivery";justify-items:center}.work.single-document-preview .panel .offer-row,.work.single-document-preview .panel .translation-actions{flex-wrap:wrap;justify-content:center}}
+.work.single-document-preview .panel .target-language select{width:auto;max-width:150px}
+.buy{display:flex;flex-direction:column;align-items:center;gap:4px}.buy .delivery-date{margin:0;font-size:12px;white-space:nowrap;color:var(--mute)}
+.work.single-document-preview .panel .action-button{padding:9px 16px;font-size:14.5px;line-height:1.2;min-height:0;white-space:nowrap}
+.work.single-document-preview .panel .visual-frame{grid-area:visual;--doc-w:45%;width:100%;height:auto!important;aspect-ratio:auto!important;overflow:visible;border:0;border-radius:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:14px}
+.work.single-document-preview .flow-row{width:100%;height:auto;justify-content:center}
+.work.single-document-preview .panel .flow-page,.work.single-document-preview .panel .native-page-box{flex:none;width:var(--doc-w);max-width:none;height:auto;margin:0;aspect-ratio:var(--page-ratio,.72)}
+.work.single-document-preview .panel .scan-base{position:static;width:var(--doc-w);height:auto}
+/* No green highlighter for now: just the processed document. */
+.work.single-document-preview .ocr-box-overlay,.work.single-document-preview .scan-sweep,.zoomed-preview-page>.ocr-box-overlay{display:none}
+@media(max-width:900px){.work.single-document-preview .panel .visual-frame{--doc-w:92%}}
+@media(max-width:760px){.work.single-document-preview{width:auto;margin-left:0}.work.single-document-preview .panel{grid-template-columns:1fr;grid-template-areas:"stats" "status" "actions" "visual";justify-items:center}.work.single-document-preview .panel .stats,.work.single-document-preview .panel .offer-row,.work.single-document-preview .panel .translation-actions{justify-self:center}.work.single-document-preview .panel .offer-row,.work.single-document-preview .panel .translation-actions,.work.single-document-preview .panel .format-controls{flex-wrap:wrap;justify-content:center}}

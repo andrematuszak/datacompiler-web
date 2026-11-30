@@ -59,10 +59,13 @@
         <h2 id="source-status" class="result-heading"></h2>
         <div class="stats" id="stats"></div>
         <div class="offer-row">
+          <label class="target-language"><span>Language</span><select id="source-view-language" aria-label="Document language"></select></label>
           <label class="target-language"><span>Transcribe to</span><select id="transcribe-format" aria-label="Transcription format"></select></label>
-          <a id="transcribe-action" class="action-button" href="/pricing.html"></a>
+          <div class="buy">
+            <a id="transcribe-action" class="action-button" href="/pricing.html"></a>
+            <p class="delivery-date" id="transcription-delivery"></p>
+          </div>
         </div>
-        <p class="delivery-date" id="transcription-delivery"></p>
       </section>
       <section id="translation-panel" class="panel" aria-label="Translation result">
         <div id="translation-visual" class="visual-frame"></div>
@@ -73,9 +76,11 @@
             <label class="target-language"><span>Translate to</span><select id="target-language" aria-label="Translation language"></select></label>
             <label class="target-language"><span>Format</span><select id="translation-format" aria-label="Translation format"></select></label>
           </div>
-          <a id="translate-action" class="action-button" href="/pricing.html"></a>
+          <div class="buy">
+            <a id="translate-action" class="action-button" href="/pricing.html"></a>
+            <p class="delivery-date" id="translation-delivery"></p>
+          </div>
         </div>
-        <p class="delivery-date" id="translation-delivery"></p>
       </section>
     </div>
   </main>
