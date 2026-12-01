@@ -340,39 +340,90 @@ function makeProgressFlow(ratio, mode) {
 }
 
 function renderCoreProgress(preview, mode) {
-  // The former two-panel
-  // progress preview is no longer shown: the drop zone only says "Analyzing…".
-  setProgressMode(mode);
-  return;
   const ratio = `${preview.width || 900} / ${preview.height || 1273}`;
   progressRendered = true;
   progressRatio = ratio;
   if (mode) documentMode = mode;
+
   const source = $("source-visual");
-  source.classList.add("diagnostic-flow-frame"); source.style.aspectRatio = ratio;
-  if (!source.querySelector(".source-flow")) {   // the row built from the fast API (with the GIF) is kept
-    const page = () => el("div", { className: "flow-page" }, el("img", { src: preview.url, alt: "Original unblurred first page" }));
-    const sourcePage = page();
-    const processingPage = page();
-    addScanSweep(processingPage);
-    const left = el("div", { className: "flow-row source-flow" }, sourcePage, makeFlowArrow("Transcribe"), processingPage);
-    left.querySelectorAll(".flow-page").forEach((item) => item.style.setProperty("--page-ratio", ratio));
-    source.replaceChildren(left);
-  }
-  $("source-status").textContent = "Transcription in progress…";
+  source.classList.remove("diagnostic-flow-frame");
+  source.style.aspectRatio = ratio;
+  source.replaceChildren(el("img", { className: "scan-base", src: preview.url, alt: "Original unblurred document" }));
+
+  $("source-status").textContent = REVIEW_STATUS;
+  $("source-status").className = "result-heading warn";
   $("source-status").hidden = false;
-  $("source-status").className = "result-heading progress-heading";
-  $("stats").hidden = true; $("transcription-delivery").hidden = true;
-  $("transcribe-action").hidden = true; $("transcribe-format").parentElement.hidden = true;
-  const visual = $("translation-visual"); visual.className = "visual-frame translation-progress";
-  visual.replaceChildren(makeProgressFlow(ratio, documentMode));
-  $("translation-status").textContent = "Translation in progress…";
-  $("translation-status").hidden = false;
-  $("translation-status").className = "result-heading progress-heading";
-  $("translation-stats").hidden = true;
-  $("translation-delivery").hidden = true; $("translate-action").hidden = true;
-  $("translation-format").parentElement.hidden = true; $("target-language").parentElement.hidden = true;
-  $("upload-panel").hidden = true; $("work").hidden = false;
+
+  const stats = [];
+  if (uploadedBytes > 0) stats.push(sizeReductionMetric(0, "Uploaded file size."));
+  $("stats").replaceChildren(...stats);
+  $("stats").hidden = false;
+
+  fillSelect($("transcribe-format"), FORMATS, "PDF");
+  $("transcribe-format").parentElement.hidden = false;
+  $("transcribe-format").onchange = () => {
+    $("transcribe-action").href = `/pricing.html?service=transcription&format=${encodeURIComponent($("transcribe-format").value)}`;
+  };
+
+  const earlyLanguages = ["", ...LANGS];
+  fillSelect($("target-language"), earlyLanguages, "");
+  fillSelect($("source-view-language"), earlyLanguages, "");
+  $("source-view-language").parentElement.hidden = false;
+  $("target-language").parentElement.hidden = false;
+
+  $("transcribe-action").textContent = "Download";
+  $("transcribe-action").href = "/pricing.html?service=transcription&format=PDF";
+  $("transcribe-action").hidden = false;
+  $("transcription-delivery").textContent = "";
+  $("transcription-delivery").hidden = true;
+
+  let currentEarlyLanguage = "";
+  restoreLanguageView = (lang) => {
+    currentEarlyLanguage = lang;
+    $("target-language").value = lang;
+    $("source-view-language").value = lang;
+    const isSource = lang === "";
+    $("source-panel").hidden = !isSource;
+    $("translation-panel").hidden = isSource;
+  };
+  const handleEarlyLanguageChange = (newLang) => {
+    const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
+    const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : currentEarlyLanguage;
+    $("target-language").value = newLang;
+    $("source-view-language").value = newLang;
+    currentEarlyLanguage = newLang;
+    if (newLang === "") {
+      clearPendingState();
+      $("source-panel").hidden = false;
+      $("translation-panel").hidden = true;
+      return;
+    }
+    $("source-panel").hidden = true;
+    $("translation-panel").hidden = false;
+    $("translation-status").textContent = REVIEW_STATUS;
+    $("translation-status").className = "result-heading warn";
+    $("translation-status").hidden = false;
+    const translationStats = [];
+    if (uploadedBytes > 0) translationStats.push(sizeReductionMetric(0, "Uploaded file size."));
+    $("translation-stats").replaceChildren(...translationStats);
+    $("translation-stats").hidden = false;
+    fillSelect($("translation-format"), FORMATS, "PDF");
+    $("translation-format").parentElement.hidden = false;
+    $("translate-action").textContent = "Download";
+    $("translate-action").href = `/pricing.html?language=${encodeURIComponent(LANGUAGE_CODES[newLang] || newLang)}&format=${encodeURIComponent($("translation-format").value)}`;
+    $("translate-action").hidden = false;
+    $("translation-delivery").hidden = true;
+    showPendingState("Translating…", prevTools, prevLanguage);
+  };
+  $("source-view-language").onchange = () => handleEarlyLanguageChange($("source-view-language").value);
+  $("target-language").onchange = () => handleEarlyLanguageChange($("target-language").value);
+
+  const work = $("work");
+  work.classList.add("single-document-preview");
+  $("source-panel").hidden = false;
+  $("translation-panel").hidden = true;
+  $("upload-panel").hidden = true;
+  work.hidden = false;
 }
 
 function applyWordHighlights(preview) {
@@ -753,49 +804,53 @@ function render(result) {
   };
 
   const source = $("source-visual");
-  source.style.aspectRatio = `${documentInfo.original_preview?.width || 900} / ${documentInfo.original_preview?.height || 1273}`;
-  if (result.fastDiagnostic) {
-    source.classList.add("diagnostic-flow-frame");
-    const anim = diagnosticAnimState(result);
-    const currentRow = source.querySelector(".source-flow");
-    if (!currentRow || currentRow.dataset.anim !== diagnosticFlowKey(result, anim)) {   // same key = leave the GIF playing
-      source.replaceChildren(makeDiagnosticSourceFlow(result, anim));
-    }
-  } else if (noTranscriptionNeeded && documentInfo.original_preview?.url) {
-    // Nothing was transcribed: show the untouched source page in the same page box as the translation.
-    const box = el("div", { className: "native-page-box" },
-      el("img", { className: "native-page native-source", src: documentInfo.original_preview.url, alt: "Original document, no transcription needed" }));
-    box.style.setProperty("--page-ratio", `${documentInfo.original_preview.width || 900} / ${documentInfo.original_preview.height || 1273}`);
-    source.classList.remove("diagnostic-flow-frame");
-    source.classList.add("native-preview");
-    source.replaceChildren(box);
-  } else {
-    const hasFastFlow = source.querySelector('.source-flow[data-fast="1"]');
-    if (hasFastFlow && kind !== "handwriting" && documentInfo.original_preview?.url) {
+  const keepEarlySource = progressRendered && Boolean(source.querySelector("img"));
+  if (!keepEarlySource) {
+    source.style.aspectRatio = `${documentInfo.original_preview?.width || 900} / ${documentInfo.original_preview?.height || 1273}`;
+    if (result.fastDiagnostic) {
       source.classList.add("diagnostic-flow-frame");
-      source.replaceChildren(makeCoreSourceFlow(result));
-    } else if (hasFastFlow) {
-      source.classList.add("diagnostic-flow-frame");   // keep the GIF row built from the fast API
-    } else if (source.querySelector('.source-flow .flow-page[data-highlighted="1"]')) {
-      source.classList.add("diagnostic-flow-frame");   // keep the highlight already shown while Core was translating
-    } else if (documentInfo.document_type === "mixed_native_and_glyphs" &&
-        source.querySelector(".source-flow") && documentInfo.original_preview?.url) {
-      // Keep the two-page scan frame for mixed native/glyph PDFs after Core
-      // finishes, even when it has no OCR overlay boxes to add.
-      source.classList.add("diagnostic-flow-frame");
-      source.replaceChildren(makeCoreSourceFlow(result));
-    } else if (documentInfo.original_preview?.url && (documentInfo.mode === "scan" || ocrWordBoxes(result).length)) {
-      source.classList.add("diagnostic-flow-frame");
-      source.replaceChildren(makeCoreSourceFlow(result));
-    } else {
+      const anim = diagnosticAnimState(result);
+      const currentRow = source.querySelector(".source-flow");
+      if (!currentRow || currentRow.dataset.anim !== diagnosticFlowKey(result, anim)) {   // same key = leave the GIF playing
+        source.replaceChildren(makeDiagnosticSourceFlow(result, anim));
+      }
+    } else if (noTranscriptionNeeded && documentInfo.original_preview?.url) {
+      // Nothing was transcribed: show the untouched source page in the same page box as the translation.
+      const box = el("div", { className: "native-page-box" },
+        el("img", { className: "native-page native-source", src: documentInfo.original_preview.url, alt: "Original document, no transcription needed" }));
+      box.style.setProperty("--page-ratio", `${documentInfo.original_preview.width || 900} / ${documentInfo.original_preview.height || 1273}`);
       source.classList.remove("diagnostic-flow-frame");
-      source.replaceChildren(documentInfo.original_preview?.url
-        ? el("img", { className: "scan-base", src: documentInfo.original_preview.url, alt: "Original unblurred document" })
-        : el("span", { className: "missing-source" }, "Original scan unavailable."));
+      source.classList.add("native-preview");
+      source.replaceChildren(box);
+    } else {
+      const hasFastFlow = source.querySelector('.source-flow[data-fast="1"]');
+      if (hasFastFlow && kind !== "handwriting" && documentInfo.original_preview?.url) {
+        source.classList.add("diagnostic-flow-frame");
+        source.replaceChildren(makeCoreSourceFlow(result));
+      } else if (hasFastFlow) {
+        source.classList.add("diagnostic-flow-frame");   // keep the GIF row built from the fast API
+      } else if (source.querySelector('.source-flow .flow-page[data-highlighted="1"]')) {
+        source.classList.add("diagnostic-flow-frame");   // keep the highlight already shown while Core was translating
+      } else if (documentInfo.document_type === "mixed_native_and_glyphs" &&
+          source.querySelector(".source-flow") && documentInfo.original_preview?.url) {
+        // Keep the two-page scan frame for mixed native/glyph PDFs after Core
+        // finishes, even when it has no OCR overlay boxes to add.
+        source.classList.add("diagnostic-flow-frame");
+        source.replaceChildren(makeCoreSourceFlow(result));
+      } else if (documentInfo.original_preview?.url && (documentInfo.mode === "scan" || ocrWordBoxes(result).length)) {
+        source.classList.add("diagnostic-flow-frame");
+        source.replaceChildren(makeCoreSourceFlow(result));
+      } else {
+        source.classList.remove("diagnostic-flow-frame");
+        source.replaceChildren(documentInfo.original_preview?.url
+          ? el("img", { className: "scan-base", src: documentInfo.original_preview.url, alt: "Original unblurred document" })
+          : el("span", { className: "missing-source" }, "Original scan unavailable."));
+      }
     }
   }
 
-  fillSelect($("transcribe-format"), FORMATS, "PDF");
+  const chosenTranscribeFormat = progressRendered && $("transcribe-format").value ? $("transcribe-format").value : "PDF";
+  fillSelect($("transcribe-format"), FORMATS, chosenTranscribeFormat);
   $("transcribe-format").parentElement.hidden = false;
   const transcriptionAction = $("transcribe-action");
   const transcriptionDelivery = $("transcription-delivery");
@@ -835,11 +890,17 @@ function render(result) {
   const rankLanguage = (item) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(item); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
   // Original language first (back to plain transcription), then the targets, most popular first.
   const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
-  fillSelect($("target-language"), viewLanguages, defaultTarget);
-  fillSelect($("source-view-language"), viewLanguages, language);
+  const earlySelectedLanguage = progressRendered ? $("source-view-language").value : "";
+  const hasEarlyTargetSelection = Boolean(earlySelectedLanguage) && earlySelectedLanguage !== language;
+  if (pendingOperation && pendingOperation.previousLanguage === "") {
+    pendingOperation.previousLanguage = language;
+  }
+  fillSelect($("target-language"), viewLanguages, hasEarlyTargetSelection ? earlySelectedLanguage : defaultTarget);
+  fillSelect($("source-view-language"), viewLanguages, hasEarlyTargetSelection ? earlySelectedLanguage : language);
   $("source-view-language").parentElement.hidden = false;
   $("target-language").parentElement.hidden = false;
-  fillSelect($("translation-format"), FORMATS, "PDF");
+  const chosenTranslationFormat = progressRendered && $("translation-format").value ? $("translation-format").value : "PDF";
+  fillSelect($("translation-format"), FORMATS, chosenTranslationFormat);
   $("translation-format").parentElement.hidden = false;
   const translationStatus = $("translation-status");
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
@@ -910,7 +971,7 @@ function render(result) {
     $("translation-stats").hidden = false;
     translationDelivery.textContent = `Delivery: ${deliveryDate(count || words)}`;
   };
-  let currentLanguage = language;
+  let currentLanguage = hasEarlyTargetSelection ? earlySelectedLanguage : language;
   restoreLanguageView = (lang) => {
     currentLanguage = lang;
     $("target-language").value = lang;
@@ -938,9 +999,11 @@ function render(result) {
   $("translation-delivery").hidden = false;
   updateTranslationOffer();
 
-  $("translation-visual").replaceWith(makeVisualFrame(result));
+  if (!pendingOperation) {
+    $("translation-visual").replaceWith(makeVisualFrame(result));
+  }
   $("upload-panel").hidden = true;
-  showPreview();
+  if (!hasEarlyTargetSelection) showPreview();
 }
 
 const drop = $("drop"), input = $("file");
