@@ -240,8 +240,12 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .work.single-document-preview .controls .target-language{display:block;margin:0}
 .work.single-document-preview .controls .target-language>span{display:none}
 /* Clean / Compress / Compile look exactly like the two selects (border, font size, colour) */
-.work.single-document-preview .controls .tool-button,.work.single-document-preview .controls select{box-sizing:border-box;width:var(--ctl-w);max-width:none;height:38px;padding:0 10px;font:inherit;font-size:14px;font-weight:400;line-height:1.2;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;text-align:center;text-align-last:center;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.work.single-document-preview .controls .tool-button.on{border-color:var(--accent);color:var(--ink);font-weight:400;box-shadow:0 0 0 1px var(--accent)}   /* active = blue outline only */
+.work.single-document-preview .controls .tool-button,.work.single-document-preview .controls select{box-sizing:border-box;width:var(--ctl-w);max-width:none;height:38px;padding:0 10px;font:inherit;font-size:14px;font-weight:400;line-height:1.2;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;text-align:center;text-align-last:center;cursor:pointer;text-overflow:ellipsis;white-space:nowrap}
+/* Active tool, and the language / format selects (always "on"): blue outline, bold blue text */
+.work.single-document-preview .controls .tool-button.on,.work.single-document-preview .controls select{border-color:var(--accent);color:var(--accent);font-weight:700;box-shadow:0 0 0 1px var(--accent)}
+.work.single-document-preview .controls select{appearance:none;-webkit-appearance:none;padding:0 26px 0 12px;background-repeat:no-repeat;background-position:right 10px center;background-size:12px 8px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6.5l4.5-5' fill='none' stroke='%232457F5' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.work.single-document-preview .controls select option{font-weight:400;color:var(--ink)}
+@media(prefers-color-scheme:dark){.work.single-document-preview .controls select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6.5l4.5-5' fill='none' stroke='%236C8DFF' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}}
 .work.single-document-preview .bar .buy{justify-self:end}
 .work.single-document-preview .panel .action-button{height:38px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;font-size:14.5px;line-height:1.2;min-height:0;white-space:nowrap}
 .work.single-document-preview .panel .result-heading{align-self:center;max-width:42ch;margin:14px 0 12px;min-height:0;font-size:18px;font-weight:700;text-align:center}
@@ -264,10 +268,10 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 @media(prefers-reduced-motion:reduce){.analyze-bar i{animation:none;width:100%;opacity:.5}}
 
 /* ===== Tool buttons: same look as the selects (see .controls above); yellow note on hover that fades by itself ===== */
-.tool-button{position:relative}
+.tool-button,.work.single-document-preview .controls .target-language[data-note]{position:relative}
 .tool-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tool-button::after{content:attr(data-note);position:absolute;z-index:5;left:50%;top:calc(100% + 9px);padding:6px 11px;border-radius:2px;background:#fff3a0;color:#4a3f00;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 4px 10px #00000026;opacity:0;pointer-events:none;transform:translateX(-50%) rotate(-2deg)}
-.tool-button:hover::after,.tool-button:focus-visible::after{animation:note-pop 2.6s ease .3s both}
+.tool-button::after,.target-language[data-note]::after{content:attr(data-note);position:absolute;z-index:5;left:50%;top:calc(100% + 9px);padding:6px 11px;border-radius:2px;background:#fff3a0;color:#4a3f00;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 4px 10px #00000026;opacity:0;pointer-events:none;transform:translateX(-50%) rotate(-2deg)}
+.tool-button:hover::after,.tool-button:focus-visible::after,.target-language[data-note]:hover::after,.target-language[data-note]:has(select:focus-visible)::after{animation:note-pop 2.6s ease .3s both}
 @keyframes note-pop{0%{opacity:0}8%{opacity:1}72%{opacity:1}100%{opacity:0}}
 .work.is-reloading .visual-frame,.work.is-reloading .bar .stats{opacity:.4;transition:opacity .2s}
 .work.is-reloading .visual-frame::after{content:"";position:absolute;top:140px;left:50%;width:28px;height:28px;margin-left:-14px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
