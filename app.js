@@ -11,7 +11,7 @@ const FORMATS = ["PDF", "DOCX", "TXT", "XLIFF"];   // "PDF" maps to the pdf_laye
 const FIRST_PAGE_ONLY_THRESHOLD = 10 * 1024 * 1024;   // keep equal to the API constants
 // Output formats and target languages that really work today. Everything else stays in the
 // lists but invites users to contact us when selected. Edit these sets as features ship.
-const AVAILABLE_FORMATS = new Set(["PDF"]);
+const AVAILABLE_FORMATS = new Set(FORMATS);
 const AVAILABLE_TARGET_LANGUAGES = new Set(["English", "French", "Chinese (Simplified)"]);
 const outputFormatNotice = (name) => `${name} isn't available as an output format yet. Contact us for pricing and delivery date.`;
 const targetLanguageNotice = (name) => `${name} isn't available as a target language yet. Contact us for pricing and delivery date.`;
@@ -132,7 +132,13 @@ function updateProcessingStage() { /* stage messages are no longer shown: the sc
 
 // ---- Document tools (Clean / Compress / Compile), shown in the preview toolbar ----
 const activeTools = new Set();
-let toolsGeneration = 0;
+const TOOL_LOADING_LABELS = {
+  clean: "Cleaning…",
+  compress: "Compressing…",
+  compile: "Compiling…",
+};
+let pendingOperation = null;   // { label, previousTools, previousLanguage }
+let restoreLanguageView = null;
 function syncToolButtons() {
   document.querySelectorAll(".tool-button").forEach((button) => {
     const on = activeTools.has(button.dataset.tool);
@@ -140,10 +146,47 @@ function syncToolButtons() {
     button.setAttribute("aria-pressed", String(on));
   });
 }
+function clearPendingState() {
+  pendingOperation = null;
+  for (const id of ["source-visual", "translation-visual"]) {
+    const frame = $(id);
+    if (!frame) continue;
+    frame.classList.remove("is-pending");
+    frame.querySelectorAll(".pending-overlay").forEach((node) => node.remove());
+  }
+}
+function cancelPendingOperation() {
+  if (!pendingOperation) return;
+  const { previousTools, previousLanguage } = pendingOperation;
+  activeTools.clear();
+  previousTools.forEach((tool) => activeTools.add(tool));
+  syncToolButtons();
+  clearPendingState();
+  if (previousLanguage && restoreLanguageView) restoreLanguageView(previousLanguage);
+}
+function showPendingState(label, previousTools, previousLanguage) {
+  pendingOperation = { label, previousTools, previousLanguage };
+  const frame = !$("source-panel").hidden ? $("source-visual") : $("translation-visual");
+  for (const id of ["source-visual", "translation-visual"]) {
+    const other = $(id);
+    if (!other) continue;
+    other.classList.remove("is-pending");
+    other.querySelectorAll(".pending-overlay").forEach((node) => node.remove());
+  }
+  if (!frame) return;
+  frame.classList.add("is-pending");
+  frame.append(
+    el("div", { className: "pending-overlay", role: "status", "aria-live": "polite" },
+      el("p", { className: "pending-label" }, label),
+      el("button", { type: "button", className: "pending-cancel", onclick: cancelPendingOperation }, "Cancel")
+    )
+  );
+}
 function resetForNewFile() {
   activeTools.clear();
   syncToolButtons();
-  toolsGeneration++;
+  clearPendingState();
+  restoreLanguageView = null;
   const work = $("work");
   work.classList.remove("single-document-preview", "is-reloading");
   work.hidden = true;
@@ -160,23 +203,17 @@ function resetForNewFile() {
   $("translation-visual").replaceChildren();
   $("translation-visual").className = "visual-frame";
 }
-async function reloadWithTools() {
-  const work = $("work");
-  const generation = ++toolsGeneration;
-  work.classList.add("is-reloading");
-  // TODO(core): send [...activeTools] to Core here and re-render() with the response
-  // (new preview, new word count, new file size). For now only the reload effect is shown.
-  await sleep(700);
-  if (generation === toolsGeneration) work.classList.remove("is-reloading");
-}
 function showPreview() {
   const originalLanguage = renderedResult?.document?.source_language || renderedResult?.language || "Unknown";
   const work = $("work");
   work.classList.add("single-document-preview");
-  const target = $("target-language");
-  target.value = originalLanguage;
-  if (!target.value) target.selectedIndex = 0;
-  target.dispatchEvent(new Event("change"));   // starts on the original document (transcription view)
+  if (restoreLanguageView) {
+    restoreLanguageView(originalLanguage);   // starts on the original document (transcription view)
+  } else {
+    const target = $("target-language");
+    target.value = originalLanguage;
+    if (!target.value) target.selectedIndex = 0;
+  }
   $("upload-panel").hidden = true;
   work.hidden = false;
 }
@@ -247,7 +284,7 @@ async function callApi(file, signal, generation, requestId) {
   const api = CONFIG.API_BASE.trim().replace(/\/+$/, "");
   if (!api) throw new Error("The full-processing API is not configured.");
   const stale = () => signal.aborted || generation !== processingGeneration;
-  const form = new FormData(); form.append("file", file); form.append("request_id", requestId);
+  const form = new FormData(); form.append("file", file); form.append("request_id", requestId); form.append("preview_only", "1");
   const uploaded = await fetch(`${api}/upload`, { method: "POST", body: form, signal });
   if (stale()) return null;
   if (!uploaded.ok) throw await apiNotice(uploaded, `Upload failed: HTTP ${uploaded.status}`);
@@ -255,8 +292,8 @@ async function callApi(file, signal, generation, requestId) {
   if (!jobId) throw new Error("The upload response did not include a job id");
   if (stale()) return null;
   let progressShown = false;
-  for (let attempt = 0; attempt < 600; attempt++) {
-    await sleep(1000);
+  for (let attempt = 0; attempt < 2400; attempt++) {
+    await sleep(250);
     if (stale()) return null;
     const statusResponse = await fetch(`${api}/status/${jobId}`, { signal });
     if (stale()) return null;
@@ -702,38 +739,15 @@ function render(result) {
   const metrics = [
     el("div", { title: "words" }, el("strong", {}, `${words}w`)),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
-  const updateTranscriptionReduction = (format) => {
-    const formatKey = pdfKeyFor(format);
-    const output = formatKey ? documentInfo.output_formats?.[formatKey] : null;
-    let percent = null;
-    if (output?.generated === true) {
-      percent = finitePercent(output.reduction_percent);
-    } else if (output?.generated === false) {
-      percent = finitePercent(output.reduction_percent);
-      if (percent === null && formatKey === "pdf_layer") percent = 0;
-    } else if (isScannedDocument) {
-      percent = formatKey === "pdf_layer" && !output ? 0 : null;
-    } else if (!output && formatKey === documentInfo.default_output_format) {
-      percent = finitePercent(documentInfo.reduction_percent);
-    } else if (!output && documentInfo.size_reduction_basis === "transcription") {
-      percent = finitePercent(documentInfo.reduction_percent);
-    }
+  const updateTranscriptionReduction = () => {
     const stats = [metrics[0]];
     if (documentInfo.page_count !== null && documentInfo.page_count !== undefined) {
       stats.push(el("div", {}, el("strong", {}, String(documentInfo.page_count)), el("span", {}, "pages")));
     }
     stats.push(metrics[1]);
-    const reductionMetric = sizeReductionMetric(
-      percent,
-      formatKey === "pdf_layer"
-        ? output?.generated === true
-          ? "Generated PDF (layer) size compared with the source PDF."
-          : "No PDF (layer) artifact was generated; no size reduction is expected."
-        : output?.generated === true
-          ? "Generated PDF (text) size compared with the source PDF."
-          : "Transcribed PDF size compared with the uploaded file size."
-    );
-    if (reductionMetric) stats.push(reductionMetric);
+    if (uploadedBytes > 0) {
+      stats.push(sizeReductionMetric(0, "Uploaded file size."));
+    }
     $("stats").replaceChildren(...stats);
     $("stats").hidden = false;
   };
@@ -793,10 +807,10 @@ function render(result) {
   const sourceStatusText = sourceStatus.textContent, sourceStatusClass = sourceStatus.className;
   const updateTranscriptionOffer = () => {
     const format = $("transcribe-format").value;
-    updateTranscriptionReduction(format);
+    updateTranscriptionReduction();
+    sourceStatus.textContent = sourceStatusText;
+    sourceStatus.className = sourceStatusClass;
     if (noTranscriptionNeeded) {
-      sourceStatus.textContent = sourceStatusText;
-      sourceStatus.className = sourceStatusClass;
       const formatKey = pdfKeyFor(format);
       const output = formatKey ? documentInfo.output_formats?.[formatKey] : null;
       if (output?.generated === true && output.url) {
@@ -804,26 +818,12 @@ function render(result) {
         transcriptionAction.href = output.url;
         transcriptionAction.removeAttribute("download");
         transcriptionAction.hidden = false;
-      } else {
-        sourceStatus.textContent = AVAILABLE_FORMATS.has(format)
-          ? `${format} is not available for this document.`
-          : outputFormatNotice(format);
-        sourceStatus.className = "result-heading warn";
-        transcriptionAction.removeAttribute("href");
-        transcriptionAction.hidden = true;
+        return;
       }
-      return;
     }
-    if (!AVAILABLE_FORMATS.has(format)) {
-      // The notice replaces the "needs human review" heading; nothing else changes.
-      sourceStatus.textContent = outputFormatNotice(format);
-      sourceStatus.className = "result-heading warn";
-      return;
-    }
-    sourceStatus.textContent = sourceStatusText;
-    sourceStatus.className = sourceStatusClass;
     transcriptionAction.textContent = `Download for ${price(words, kind, "transcribe")}`;
-    transcriptionAction.href = `/pricing.html?service=transcription&format=${encodeURIComponent($("transcribe-format").value)}`;
+    transcriptionAction.href = `/pricing.html?service=transcription&format=${encodeURIComponent(format)}`;
+    transcriptionAction.hidden = false;
   };
   $("transcribe-format").onchange = updateTranscriptionOffer;
   updateTranscriptionOffer();
@@ -870,6 +870,11 @@ function render(result) {
       translationStatus.textContent = notice;
       translationStatus.className = "result-heading warn";
       setPaidOffer();
+      const fallbackMetrics = [el("div", { title: "words" }, el("strong", {}, `${words}w`))];
+      if (uploadedBytes > 0) fallbackMetrics.push(sizeReductionMetric(0, "Uploaded file size."));
+      $("translation-stats").replaceChildren(...fallbackMetrics);
+      $("translation-stats").hidden = false;
+      translationDelivery.textContent = `Delivery: ${deliveryDate(words)}`;
       return;
     }
     translationStatus.textContent = translationStatusText;
@@ -895,22 +900,39 @@ function render(result) {
       ? selectedTranslation.reduction_percent
       : translation.target_language === selected ? translation.reduction_percent : null;
     const translationReduction = finitePercent(translationReductionValue);
-    const translationMetrics = [];
-    if (count) translationMetrics.push(el("div", { title: "estimated words" }, el("strong", {}, `~${count}w`)));
-    const translationReductionMetric = sizeReductionMetric(
-      translationReduction,
-      "Translated PDF size compared with the uploaded file size."
-    );
-    if (translationReductionMetric) translationMetrics.push(translationReductionMetric);
+    const translationMetrics = [
+      el("div", { title: count ? "estimated words" : "words" }, el("strong", {}, count ? `~${count}w` : `${words}w`)),
+    ];
+    if (uploadedBytes > 0) {
+      translationMetrics.push(sizeReductionMetric(translationReduction ?? 0, "File size."));
+    }
     $("translation-stats").replaceChildren(...translationMetrics);
     $("translation-stats").hidden = false;
     translationDelivery.textContent = `Delivery: ${deliveryDate(count || words)}`;
   };
-  $("source-view-language").onchange = () => {
-    $("target-language").value = $("source-view-language").value;
+  let currentLanguage = language;
+  restoreLanguageView = (lang) => {
+    currentLanguage = lang;
+    $("target-language").value = lang;
+    $("source-view-language").value = lang;
     updateTranslationOffer();
   };
-  $("target-language").onchange = updateTranslationOffer;
+  const handleLanguageChange = (newLang) => {
+    const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
+    const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : currentLanguage;
+    $("target-language").value = newLang;
+    $("source-view-language").value = newLang;
+    currentLanguage = newLang;
+    if (newLang === language) {
+      clearPendingState();
+      updateTranslationOffer();
+      return;
+    }
+    updateTranslationOffer();
+    showPendingState("Translating…", prevTools, prevLanguage);
+  };
+  $("source-view-language").onchange = () => handleLanguageChange($("source-view-language").value);
+  $("target-language").onchange = () => handleLanguageChange($("target-language").value);
   $("translation-format").onchange = updateTranslationOffer;
   $("translate-action").hidden = false;
   $("translation-delivery").hidden = false;
@@ -925,9 +947,11 @@ const drop = $("drop"), input = $("file");
 document.querySelectorAll(".tool-button").forEach((button) => {
   button.onclick = () => {
     const tool = button.dataset.tool;
+    const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
+    const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : $("target-language").value;
     activeTools.has(tool) ? activeTools.delete(tool) : activeTools.add(tool);
     syncToolButtons();
-    reloadWithTools();
+    showPendingState(TOOL_LOADING_LABELS[tool] || "Processing…", prevTools, prevLanguage);
   };
 });
 drop.onclick = () => { if (!drop.classList.contains("processing-drop")) input.click(); };
