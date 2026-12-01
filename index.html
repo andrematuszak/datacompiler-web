@@ -38,38 +38,30 @@
     </section>
     <div id="work" class="work" hidden>
       <section id="source-panel" class="panel" aria-label="Transcribed document">
-        <div id="source-visual" class="visual-frame"></div>
-        <h2 id="source-status" class="result-heading"></h2>
-        <div class="bar-left">
+        <div class="bar">
           <div class="stats" id="stats"></div>
-          <div class="tools" role="group" aria-label="Document tools">
+          <div class="controls" role="group" aria-label="Document tools and options">
             <button class="tool-button" type="button" data-tool="clean" data-note="Reduce noise" aria-pressed="false">Clean</button>
             <button class="tool-button" type="button" data-tool="compress" data-note="Reduce size" aria-pressed="false">Compress</button>
-            <button class="tool-button" type="button" data-tool="compile" data-note="Fix structure" aria-pressed="false">Compile</button>
+            <button class="tool-button" type="button" data-tool="compile" data-note="Rebuild document" aria-pressed="false">Compile</button>
+            <label class="target-language"><span>Language</span><select id="source-view-language" aria-label="Document language"></select></label>
+            <label class="target-language"><span>Transcribe to</span><select id="transcribe-format" aria-label="Transcription format"></select></label>
           </div>
-        </div>
-        <div class="offer-row">
-          <label class="target-language"><span>Language</span><select id="source-view-language" aria-label="Document language"></select></label>
-          <label class="target-language"><span>Transcribe to</span><select id="transcribe-format" aria-label="Transcription format"></select></label>
           <div class="buy">
             <a id="transcribe-action" class="action-button" href="/pricing.html"></a>
             <p class="delivery-date" id="transcription-delivery"></p>
           </div>
         </div>
+        <h2 id="source-status" class="result-heading"></h2>
+        <div id="source-visual" class="visual-frame"></div>
       </section>
       <section id="translation-panel" class="panel" aria-label="Translation result">
-        <div id="translation-visual" class="visual-frame"></div>
-        <h2 id="translation-status" class="result-heading"></h2>
-        <div class="bar-left">
+        <div class="bar">
           <div class="stats translation-stats" id="translation-stats"></div>
-          <div class="tools" role="group" aria-label="Document tools">
+          <div class="controls" role="group" aria-label="Document tools and options">
             <button class="tool-button" type="button" data-tool="clean" data-note="Reduce noise" aria-pressed="false">Clean</button>
             <button class="tool-button" type="button" data-tool="compress" data-note="Reduce size" aria-pressed="false">Compress</button>
-            <button class="tool-button" type="button" data-tool="compile" data-note="Fix structure" aria-pressed="false">Compile</button>
-          </div>
-        </div>
-        <div class="translation-actions">
-          <div class="format-controls">
+            <button class="tool-button" type="button" data-tool="compile" data-note="Rebuild document" aria-pressed="false">Compile</button>
             <label class="target-language"><span>Translate to</span><select id="target-language" aria-label="Translation language"></select></label>
             <label class="target-language"><span>Format</span><select id="translation-format" aria-label="Translation format"></select></label>
           </div>
@@ -78,6 +70,8 @@
             <p class="delivery-date" id="translation-delivery"></p>
           </div>
         </div>
+        <h2 id="translation-status" class="result-heading"></h2>
+        <div id="translation-visual" class="visual-frame"></div>
       </section>
     </div>
   </main>
