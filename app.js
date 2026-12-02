@@ -138,6 +138,7 @@ const TOOL_LOADING_LABELS = {
   compile: "Compiling…",
 };
 let pendingOperation = null;   // { label, previousTools, previousLanguage }
+let pendingTimer = null;
 let restoreLanguageView = null;
 function syncToolButtons() {
   document.querySelectorAll(".tool-button").forEach((button) => {
@@ -147,6 +148,10 @@ function syncToolButtons() {
   });
 }
 function clearPendingState() {
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
   pendingOperation = null;
   for (const id of ["source-visual", "translation-visual"]) {
     const frame = $(id);
@@ -165,6 +170,10 @@ function cancelPendingOperation() {
   if (previousLanguage && restoreLanguageView) restoreLanguageView(previousLanguage);
 }
 function showPendingState(label, previousTools, previousLanguage) {
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
   pendingOperation = { label, previousTools, previousLanguage };
   const frame = !$("source-panel").hidden ? $("source-visual") : $("translation-visual");
   for (const id of ["source-visual", "translation-visual"]) {
@@ -181,6 +190,10 @@ function showPendingState(label, previousTools, previousLanguage) {
       el("button", { type: "button", className: "pending-cancel", onclick: cancelPendingOperation }, "Cancel")
     )
   );
+  pendingTimer = setTimeout(() => {
+    pendingTimer = null;
+    clearPendingState();
+  }, 1200);
 }
 function resetForNewFile() {
   activeTools.clear();
