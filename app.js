@@ -340,90 +340,9 @@ function makeProgressFlow(ratio, mode) {
 }
 
 function renderCoreProgress(preview, mode) {
-  const ratio = `${preview.width || 900} / ${preview.height || 1273}`;
-  progressRendered = true;
-  progressRatio = ratio;
-  if (mode) documentMode = mode;
-
-  const source = $("source-visual");
-  source.classList.remove("diagnostic-flow-frame");
-  source.style.aspectRatio = ratio;
-  source.replaceChildren(el("img", { className: "scan-base", src: preview.url, alt: "Original unblurred document" }));
-
-  $("source-status").textContent = REVIEW_STATUS;
-  $("source-status").className = "result-heading warn";
-  $("source-status").hidden = false;
-
-  const stats = [];
-  if (uploadedBytes > 0) stats.push(sizeReductionMetric(0, "Uploaded file size."));
-  $("stats").replaceChildren(...stats);
-  $("stats").hidden = false;
-
-  fillSelect($("transcribe-format"), FORMATS, "PDF");
-  $("transcribe-format").parentElement.hidden = false;
-  $("transcribe-format").onchange = () => {
-    $("transcribe-action").href = `/pricing.html?service=transcription&format=${encodeURIComponent($("transcribe-format").value)}`;
-  };
-
-  const earlyLanguages = ["", ...LANGS];
-  fillSelect($("target-language"), earlyLanguages, "");
-  fillSelect($("source-view-language"), earlyLanguages, "");
-  $("source-view-language").parentElement.hidden = false;
-  $("target-language").parentElement.hidden = false;
-
-  $("transcribe-action").textContent = "Download";
-  $("transcribe-action").href = "/pricing.html?service=transcription&format=PDF";
-  $("transcribe-action").hidden = false;
-  $("transcription-delivery").textContent = "";
-  $("transcription-delivery").hidden = true;
-
-  let currentEarlyLanguage = "";
-  restoreLanguageView = (lang) => {
-    currentEarlyLanguage = lang;
-    $("target-language").value = lang;
-    $("source-view-language").value = lang;
-    const isSource = lang === "";
-    $("source-panel").hidden = !isSource;
-    $("translation-panel").hidden = isSource;
-  };
-  const handleEarlyLanguageChange = (newLang) => {
-    const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
-    const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : currentEarlyLanguage;
-    $("target-language").value = newLang;
-    $("source-view-language").value = newLang;
-    currentEarlyLanguage = newLang;
-    if (newLang === "") {
-      clearPendingState();
-      $("source-panel").hidden = false;
-      $("translation-panel").hidden = true;
-      return;
-    }
-    $("source-panel").hidden = true;
-    $("translation-panel").hidden = false;
-    $("translation-status").textContent = REVIEW_STATUS;
-    $("translation-status").className = "result-heading warn";
-    $("translation-status").hidden = false;
-    const translationStats = [];
-    if (uploadedBytes > 0) translationStats.push(sizeReductionMetric(0, "Uploaded file size."));
-    $("translation-stats").replaceChildren(...translationStats);
-    $("translation-stats").hidden = false;
-    fillSelect($("translation-format"), FORMATS, "PDF");
-    $("translation-format").parentElement.hidden = false;
-    $("translate-action").textContent = "Download";
-    $("translate-action").href = `/pricing.html?language=${encodeURIComponent(LANGUAGE_CODES[newLang] || newLang)}&format=${encodeURIComponent($("translation-format").value)}`;
-    $("translate-action").hidden = false;
-    $("translation-delivery").hidden = true;
-    showPendingState("Translating…", prevTools, prevLanguage);
-  };
-  $("source-view-language").onchange = () => handleEarlyLanguageChange($("source-view-language").value);
-  $("target-language").onchange = () => handleEarlyLanguageChange($("target-language").value);
-
-  const work = $("work");
-  work.classList.add("single-document-preview");
-  $("source-panel").hidden = false;
-  $("translation-panel").hidden = true;
-  $("upload-panel").hidden = true;
-  work.hidden = false;
+  // Keep "Analyzing…" until state === "done" so word count, language, price and date are ready together.
+  setProgressMode(mode);
+  return;
 }
 
 function applyWordHighlights(preview) {
