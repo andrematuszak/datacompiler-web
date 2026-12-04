@@ -315,6 +315,7 @@ async function callApi(file, signal, generation, requestId) {
     if (stale()) return null;
     const { state } = status;
     if (state === "error") throw new Error("The processing service could not complete this document");
+    if (state === "preview_ready") renderPreviewEstimate(status.document);
     if (!progressShown && status.preview?.original_preview?.url) {
       status.preview.original_preview.url = api + status.preview.original_preview.url;
       renderCoreProgress(status.preview.original_preview);
@@ -377,6 +378,22 @@ function setProgressMode(mode) {
   documentMode = mode;
   const visual = $("translation-visual");
   if (visual?.classList.contains("translation-progress")) visual.replaceChildren(makeProgressFlow(progressRatio, mode));
+}
+
+function renderPreviewEstimate(documentInfo) {
+  const count = documentInfo?.word_count;
+  const language = typeof documentInfo?.source_language === "string"
+    ? documentInfo.source_language.trim()
+    : "";
+  const languageCode = language.toLowerCase().split("-")[0];
+  const displayLanguage = Object.entries(LANGUAGE_CODES).find(([, code]) => code === languageCode)?.[0] || language;
+  const details = [];
+  if (Number.isInteger(count) && count >= 0) details.push(`Estimated ~${count} words`);
+  if (displayLanguage) details.push(displayLanguage);
+  if (details.length) {
+    $("drop").querySelector("span").textContent = details.join(" · ");
+    $("drop").querySelector("span").hidden = false;
+  }
 }
 
 async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId = crypto.randomUUID().replace(/-/g, "")) {
