@@ -27,6 +27,10 @@ let coreDone = false;
 let documentMode = null;     // "scan" or "native", known from the fast API
 let progressRatio = "900 / 1273";
 let renderedResult = null;
+let comparisonResult = null;
+let comparisonView = "original";
+let comparisonViewChosen = false;
+let progressiveTargetJobId = "";
 const POPULAR_TARGET_LANGUAGES = ["English", "French", "German", "Spanish", "Italian"];
 
 function el(tag, props = {}, ...children) {
@@ -207,9 +211,20 @@ function resetForNewFile() {
   $("translation-panel").hidden = false;
   $("upload-panel").hidden = false;           // the drop zone shows "Analyzing…" while Core works
   $("error").hidden = true;
-  for (const id of ["source-status", "translation-status", "stats", "translation-stats"]) {
+  for (const id of ["source-status", "translation-status", "stats", "translation-stats", "transcription-warning"]) {
     $(id).textContent = ""; $(id).replaceChildren(); $(id).hidden = true;
   }
+  $("preview-compare").hidden = true;
+  comparisonResult = null;
+  comparisonView = "original";
+  comparisonViewChosen = false;
+  progressiveTargetJobId = "";
+  $("target-language").disabled = false;
+  $("target-language").onchange = null;
+  $("translate-action").setAttribute("aria-disabled", "false");
+  $("source-view-language").parentElement.hidden = false;
+  $("transcribe-format").parentElement.hidden = false;
+  $("transcription-delivery").hidden = true;
   $("source-visual").replaceChildren();
   $("source-visual").classList.remove("diagnostic-flow-frame");
   $("source-visual").style.removeProperty("aspect-ratio");
@@ -258,13 +273,37 @@ async function process(file) {
     progressRendered = false;
     coreDone = false;
     documentMode = null;
-    const result = await callApi(file, controller.signal, generation, requestId);
+    comparisonResult = null;
+    comparisonView = "original";
+    comparisonViewChosen = false;
+    let result = await callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, controller.signal, generation);
+    if (generation !== processingGeneration || controller.signal.aborted) return;
+    if (result?.fallbackToLegacy) {
+      const diagnosticFallback = result.diagnosticFallback;
+      if (diagnosticFallback) {
+        renderDiagnosticFallback(diagnosticFallback, diagnosticApiBase(), generation);
+      }
+      result = await callApi(file, controller.signal, generation, requestId);
+      if (result && diagnosticFallback) {
+        result.webDiagnosticFallback = diagnosticFallback;
+      }
+    }
     if (generation !== processingGeneration || controller.signal.aborted) return;
     coreDone = true;
     render(result);
   } catch (error) {
     if (generation !== processingGeneration || controller.signal.aborted) return;   // a newer file took over: stay silent
     console.error(error);
+    if (progressRendered && $("source-visual").querySelector("img")) {
+      $("source-status").textContent = error.message || "Document analysis failed.";
+      $("source-status").className = "result-heading warn";
+      $("source-status").hidden = false;
+      $("transcription-warning").hidden = !$("transcription-warning").textContent;
+      $("error").hidden = true;
+      $("upload-panel").hidden = true;
+      $("work").hidden = false;
+      return;
+    }
     $("error").textContent = error instanceof NoticeError
       ? error.message
       : `${error.message || "Processing failed."} Please try again, or write to contact@data-compiler.com.`;
@@ -315,7 +354,6 @@ async function callApi(file, signal, generation, requestId) {
     if (stale()) return null;
     const { state } = status;
     if (state === "error") throw new Error("The processing service could not complete this document");
-    if (state === "preview_ready") renderPreviewEstimate(status.document);
     if (!progressShown && status.preview?.original_preview?.url) {
       status.preview.original_preview.url = api + status.preview.original_preview.url;
       renderCoreProgress(status.preview.original_preview);
@@ -380,42 +418,451 @@ function setProgressMode(mode) {
   if (visual?.classList.contains("translation-progress")) visual.replaceChildren(makeProgressFlow(progressRatio, mode));
 }
 
-function renderPreviewEstimate(documentInfo) {
-  const count = documentInfo?.word_count;
-  const language = typeof documentInfo?.source_language === "string"
-    ? documentInfo.source_language.trim()
-    : "";
-  const languageCode = language.toLowerCase().split("-")[0];
-  const displayLanguage = Object.entries(LANGUAGE_CODES).find(([, code]) => code === languageCode)?.[0] || language;
-  const details = [];
-  if (Number.isInteger(count) && count >= 0) details.push(`Estimated ~${count} words`);
-  if (displayLanguage) details.push(displayLanguage);
-  if (details.length) {
-    $("drop").querySelector("span").textContent = details.join(" · ");
-    $("drop").querySelector("span").hidden = false;
+function languageLabel(value) {
+  const language = typeof value === "string" ? value.trim() : "";
+  const code = language.toLowerCase().split("-")[0];
+  return Object.entries(LANGUAGE_CODES).find(([name, languageCode]) =>
+    languageCode === code || name.toLowerCase() === language.toLowerCase())?.[0] || language;
+}
+
+function progressiveScanType(documentInfo) {
+  return documentInfo?.scan_type || "";
+}
+
+function diagnosticHealthMessage(health, isFrench = false) {
+  const capabilities = health?.capabilities || {};
+  const classifier = capabilities.handwriting_classifier;
+  const arbiter = capabilities.handwriting_arbiter;
+  const classifierMissing = classifier?.deployment_error === "classifier_missing" ||
+    classifier?.classifier_weights_available === false ||
+    classifier?.classifier_available === false ||
+    classifier?.classifier_runtime_available === false;
+  if (classifierMissing && arbiter?.configured === true) {
+    return isFrench
+      ? "Le traitement des manuscrits est dégradé; une vérification manuelle peut être nécessaire."
+      : "Handwriting processing is degraded; manual review may be required.";
+  }
+  if (classifierMissing) {
+    return isFrench
+      ? "Le traitement des manuscrits est dégradé; une vérification manuelle sera nécessaire pour certains documents."
+      : "Handwriting processing is degraded; some documents will require manual review.";
+  }
+  if (health?.status === "degraded" || classifier?.ready === false || arbiter?.configured === false) {
+    return isFrench
+      ? "Le service d’analyse est dégradé; certains résultats peuvent nécessiter une vérification manuelle."
+      : "Document analysis is degraded; some results may require manual review.";
+  }
+  return "";
+}
+
+async function refreshDiagnosticHealth() {
+  const banner = $("diagnostic-health");
+  if (!banner) return;
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  try {
+    const response = await fetch(`${diagnosticApiBase()}/health`, { cache: "no-store" });
+    const health = await response.json().catch(() => null);
+    if (!health || typeof health !== "object") {
+      throw new Error(`Health endpoint returned no status (HTTP ${response.status}).`);
+    }
+    const message = diagnosticHealthMessage(health, isFrench);
+    if (message) {
+      banner.textContent = message;
+      banner.hidden = false;
+      return;
+    }
+    if (!response.ok) throw new Error(`Health endpoint returned HTTP ${response.status}.`);
+    banner.textContent = "";
+    banner.hidden = true;
+  } catch (error) {
+    console.warn("Could not verify diagnostic service health.", error);
+    banner.textContent = isFrench
+      ? "La disponibilité de l’aperçu manuscrit n’a pas pu être vérifiée."
+      : "Handwriting preview availability could not be verified.";
+    banner.hidden = false;
   }
 }
 
-async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId = crypto.randomUUID().replace(/-/g, "")) {
+function diagnosticErrorMessage(diagnostic, isFrench = false) {
+  const errorMessage = diagnostic?.error?.message || diagnostic?.message;
+  return errorMessage || "Document analysis failed. Please contact support if the issue persists.";
+}
+
+function canStartProgressiveHandwriting(diagnostic) {
+  return diagnostic?.status === "awaiting_target" &&
+    diagnostic.document?.scan_type === "handwritten" &&
+    diagnostic.document?.classification_route !== "legacy";
+}
+
+function diagnosticReviewNotice(documentInfo, isFrench = false) {
+  const reason = documentInfo?.uncertain_reason;
+  if (documentInfo?.needs_review !== true && !reason) return "";
+  const details = [];
+  if (reason === "classifier_missing") {
+    details.push(isFrench
+      ? "La classification nécessite une vérification manuelle."
+      : "The classification needs manual review.");
+  } else if (reason === "low_confidence") {
+    details.push(isFrench
+      ? "La classification est incertaine et nécessite une vérification manuelle."
+      : "The classification is uncertain and needs manual review.");
+  } else if (reason === "error") {
+    details.push(isFrench
+      ? "La classification automatique n’a pas abouti; vérifiez le résultat manuellement."
+      : "Automatic classification could not be completed; please review the result manually.");
+  }
+  if (!details.length && documentInfo?.needs_review === true) {
+    details.push(isFrench ? "Vérification manuelle requise." : "Manual review required.");
+  }
+  return details.join(" ");
+}
+
+function diagnosticFallbackNotice(diagnostic, isFrench) {
+  const fallback = diagnostic?.fallback || diagnostic || {};
+  const documentInfo = diagnostic?.document || {};
+  const needsReview = fallback.needs_review === true || documentInfo.needs_review === true;
+  const uncertainReason = fallback.uncertain_reason || documentInfo.uncertain_reason;
+  const details = [
+    uncertainReason === "classifier_missing"
+      ? (isFrench ? "La classification nécessite une vérification manuelle." : "The classification needs manual review.")
+      : uncertainReason === "low_confidence"
+        ? (isFrench ? "La classification est incertaine et nécessite une vérification manuelle." : "The classification is uncertain and needs manual review.")
+        : uncertainReason === "error"
+          ? (isFrench ? "La classification automatique n’a pas abouti; vérifiez le résultat manuellement." : "Automatic classification could not be completed; please review the result manually.")
+          : "",
+    !uncertainReason && needsReview ? (isFrench ? "Vérification manuelle requise." : "Manual review required.") : "",
+    !uncertainReason && !needsReview ? fallback.message || "" : "",
+  ].filter(Boolean);
+  return {
+    fallback,
+    text: details.join(" "),
+    needsReview,
+    uncertainReason,
+    scanType: fallback.scan_type || documentInfo.scan_type || "",
+    sourceLanguage: documentInfo.source_language || fallback.source_language || "",
+    classificationSource: documentInfo.classification_source || fallback.classification_source || "",
+    classificationRoute: documentInfo.classification_route || fallback.classification_route || "",
+  };
+}
+
+function configureProgressiveTargetSelect(jobId, sourceLanguage, sourceLanguageCode) {
+  if (progressiveTargetJobId === jobId) return;
+  progressiveTargetJobId = jobId;
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  const sourceCode = String(sourceLanguageCode ||
+    Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === String(sourceLanguage || "").toLowerCase())?.[1] ||
+    sourceLanguage || "").toLowerCase().split("-")[0];
+  const languages = LANGS.filter((language) => LANGUAGE_CODES[language] !== sourceCode);
+  const select = $("target-language");
+  select.replaceChildren(
+    el("option", { value: "" }, isFrench ? "Choisir une langue" : "Choose a language"),
+    ...languages.map((language) => el("option", { value: LANGUAGE_CODES[language] || language }, language))
+  );
+  select.value = "";
+  select.disabled = false;
+  select.parentElement.hidden = false;
+}
+
+function normalizeDiagnostic(diagnostic, api, targetLanguage) {
+  const documentInfo = diagnostic.document || {};
+  const preview = diagnostic.preview || {};
+  const translatedUrl = artifactUrl(api, preview.translated_image_url);
+  const language = languageLabel(targetLanguage || documentInfo.target_language || "en");
+  const rawEstimatedWords = documentInfo.estimated_word_count;
+  const estimatedWords = rawEstimatedWords !== null && rawEstimatedWords !== undefined && rawEstimatedWords !== "" &&
+    Number.isFinite(Number(rawEstimatedWords))
+    ? Number(rawEstimatedWords)
+    : null;
+  const normalized = {
+    fastDiagnostic: diagnostic,
+    document: {
+      ...documentInfo,
+      kind: "handwriting",
+      mode: "scan",
+      word_count: estimatedWords ?? documentInfo.word_count,
+      word_count_is_estimated: Boolean(documentInfo.word_count_is_estimated || documentInfo.estimated_word_count_is_estimate),
+      original_preview: {
+        url: artifactUrl(api, preview.original_png_url),
+        width: preview.width,
+        height: preview.height,
+      },
+    },
+    transcription: {
+      status: "needs_review",
+    },
+    translation: {
+      status: "needs_review",
+      target_language: language,
+      estimated_word_count: estimatedWords,
+      preview: {
+        mode: "scan_text_fade",
+        target_text_url: translatedUrl,
+      },
+    },
+    targetPreviews: translatedUrl ? [{ language, url: translatedUrl }] : [],
+    translations: [{ target_language: language, status: "needs_review", estimated_word_count: estimatedWords }],
+  };
+  absoluteArtifactUrls(normalized, api);
+  return normalized;
+}
+
+function renderProgressivePreview(diagnostic, api, generation, targetLanguage, jobId) {
+  if (generation !== processingGeneration) return;
+  const result = normalizeDiagnostic(diagnostic, api, targetLanguage);
+  comparisonResult = result;
+  progressRendered = true;
+  documentMode = "scan";
+
+  const documentInfo = result.document;
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  const classification = progressiveScanType(documentInfo);
+  const classificationLabel = classification === "handwritten"
+    ? (isFrench ? "Écriture manuscrite détectée automatiquement" : "Handwriting detected automatically")
+    : (classification === "printed"
+      ? (isFrench ? "Document imprimé détecté" : "Printed document detected")
+      : (isFrench ? "Type de document incertain" : "Document type uncertain"));
+  const sourceLanguage = languageLabel(documentInfo.source_language) || (isFrench ? "Langue inconnue" : "Language pending");
+  $("source-status").textContent = `${classificationLabel} · ${sourceLanguage}`;
+  $("source-status").hidden = false;
+  $("source-status").className = "result-heading warn";
+  const reviewNotice = diagnosticReviewNotice(documentInfo, isFrench);
+  const transcriptionNotice = isFrench
+    ? "Transcription automatique, à vérifier."
+    : "Automatic transcription — please verify.";
+  $("transcription-warning").textContent = [reviewNotice, transcriptionNotice].filter(Boolean).join(" ");
+  $("transcription-warning").hidden = classification !== "handwritten";
+  $("source-view-language").parentElement.hidden = true;
+  $("transcribe-format").parentElement.hidden = true;
+  $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
+  $("transcribe-action").href = "/pricing.html";
+  $("transcribe-action").hidden = false;
+  $("transcription-delivery").hidden = true;
+  const leftStats = uploadedBytes > 0
+    ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
+    : [];
+  $("stats").replaceChildren(...leftStats);
+  $("stats").hidden = false;
+  configureProgressiveTargetSelect(jobId, documentInfo.source_language, documentInfo.source_language_code);
+
+  const original = documentInfo.original_preview;
+  if (original.url) {
+    const sourceVisual = $("source-visual");
+    sourceVisual.classList.add("diagnostic-flow-frame");
+    sourceVisual.style.aspectRatio = `${original.width || 900} / ${original.height || 1273}`;
+    if (sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== original.url) {
+      sourceVisual.replaceChildren(el("img", {
+        className: "scan-base",
+        src: original.url,
+        alt: isFrench ? "Image originale du document" : "Original document image",
+      }));
+    }
+  }
+
+  const progress = diagnostic.progress || {};
+  const completed = Number(progress.groups_completed) || 0;
+  const total = Number.isInteger(progress.groups_total) ? progress.groups_total : null;
+  const progressText = total === null
+    ? (isFrench ? `${completed} groupes traités` : `${completed} groups processed`)
+    : (isFrench ? `${completed} / ${total} groupes traités` : `${completed} / ${total} groups processed`);
+  const stage = diagnostic.stage || progress.stage;
+  const stageLabel = stage === "transcribing"
+    ? (isFrench ? "Transcription automatique" : "Automatic transcription")
+    : (isFrench ? "Traduction en cours" : "Translation in progress");
+  const targetName = languageLabel(targetLanguage);
+  const rawEstimatedWords = documentInfo.estimated_word_count;
+  const estimatedWords = Number(rawEstimatedWords);
+  const hasEstimate = Boolean(targetLanguage) && rawEstimatedWords !== null && rawEstimatedWords !== undefined &&
+    rawEstimatedWords !== "" && Number.isFinite(estimatedWords) && estimatedWords >= 0;
+  $("translation-status").textContent = !targetLanguage
+    ? (isFrench ? "Choisissez une langue pour commencer" : "Choose a language to start")
+    : `${stageLabel} · ${progressText}`;
+  $("translation-status").hidden = false;
+  $("translation-status").className = "result-heading progress-heading";
+  fillSelect($("translation-format"), FORMATS,
+    FORMATS.includes($("translation-format").value) ? $("translation-format").value : "PDF");
+  $("translation-format").parentElement.hidden = false;
+  $("translation-stats").replaceChildren(...(hasEstimate ? [
+    el("div", { title: isFrench ? "Estimation du nombre total de mots" : "Estimated total word count" },
+      el("strong", {}, `~${estimatedWords}w`),
+      el("span", {}, isFrench ? "mots estimés au total" : "estimated total words")),
+  ] : []));
+  $("translation-stats").hidden = !hasEstimate;
+  $("translation-delivery").textContent = hasEstimate
+    ? `${isFrench ? "Prêt" : "Ready"}: ${deliveryDate(estimatedWords)}`
+    : "";
+  $("translation-delivery").hidden = !hasEstimate;
+  $("translate-action").textContent = !targetLanguage
+    ? (isFrench ? "Télécharger" : "Download")
+    : hasEstimate
+      ? `${isFrench ? "Télécharger pour" : "Download for"} ${targetName} · ${price(estimatedWords, "handwriting", "translate")}`
+      : (isFrench ? "Traduction en cours…" : "Translating…");
+  $("translate-action").href = hasEstimate
+    ? `/pricing.html?language=${encodeURIComponent(targetLanguage)}&format=${encodeURIComponent($("translation-format").value || "PDF")}`
+    : "/pricing.html";
+  $("translate-action").setAttribute("aria-disabled", String(Boolean(targetLanguage) && !hasEstimate));
+
+  if (!comparisonViewChosen && completed > 0) comparisonView = "translated";
+  $("preview-compare").hidden = false;
+  $("preview-compare").setAttribute("aria-label", isFrench ? "Comparer l’original et l’aperçu traduit" : "Compare original and translated preview");
+  document.querySelectorAll("[data-preview-view]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.previewView === comparisonView));
+    button.disabled = button.dataset.previewView === "translated" &&
+      (!targetLanguage || !diagnostic.preview?.translated_image_url);
+    button.textContent = isFrench
+      ? button.dataset.previewView === "translated" ? "Traduit" : "Original"
+      : button.dataset.previewView === "translated" ? "Translated" : "Original";
+  });
+  showComparisonView(comparisonView, false);
+  $("work").classList.remove("single-document-preview");
+  $("source-panel").hidden = false;
+  $("translation-panel").hidden = false;
+  $("upload-panel").hidden = true;
+  $("work").hidden = false;
+}
+
+function renderDiagnosticAnalysis(diagnostic, api, generation) {
+  if (generation !== processingGeneration) return;
+  const originalUrl = artifactUrl(api, diagnostic.preview?.original_png_url);
+  if (!originalUrl) return;
+  progressRendered = true;
+  documentMode = "scan";
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  const sourceVisual = $("source-visual");
+  sourceVisual.classList.add("diagnostic-flow-frame");
+  sourceVisual.style.aspectRatio = `${diagnostic.preview?.width || 900} / ${diagnostic.preview?.height || 1273}`;
+  if (sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== originalUrl) {
+    sourceVisual.replaceChildren(el("img", {
+      className: "scan-base",
+      src: originalUrl,
+      alt: isFrench ? "Image originale du document" : "Original document image",
+    }));
+  }
+  $("source-status").textContent = isFrench ? "Analyse en cours…" : "Analysis in progress…";
+  $("source-status").className = "result-heading progress-heading";
+  $("source-status").hidden = false;
+  $("transcription-warning").hidden = true;
+  $("source-view-language").parentElement.hidden = true;
+  $("transcribe-format").parentElement.hidden = true;
+  $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
+  $("transcribe-action").href = "/pricing.html";
+  $("transcribe-action").hidden = false;
+  $("transcription-delivery").hidden = true;
+  $("stats").replaceChildren(...(uploadedBytes > 0
+    ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
+    : []));
+  $("stats").hidden = false;
+  $("translation-status").textContent = isFrench ? "Analyse du document en cours…" : "Analyzing document…";
+  $("translation-status").className = "result-heading progress-heading";
+  $("translation-status").hidden = false;
+  $("translation-stats").replaceChildren();
+  $("translation-stats").hidden = true;
+  $("translation-delivery").textContent = "";
+  $("translation-delivery").hidden = true;
+  $("translate-action").textContent = isFrench ? "Télécharger" : "Download";
+  $("translate-action").href = "/pricing.html";
+  $("translate-action").setAttribute("aria-disabled", "false");
+  $("preview-compare").hidden = true;
+  $("target-language").parentElement.hidden = true;
+  $("translation-format").parentElement.hidden = true;
+  $("work").classList.add("single-document-preview");
+  $("source-panel").hidden = false;
+  $("translation-panel").hidden = true;
+  $("upload-panel").hidden = true;
+  $("work").hidden = false;
+}
+
+function renderDiagnosticFallback(diagnostic, api, generation) {
+  if (generation !== processingGeneration) return;
+  if (diagnostic.preview?.original_png_url) renderDiagnosticAnalysis(diagnostic, api, generation);
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  const notice = diagnosticFallbackNotice(diagnostic, isFrench);
+  const typeLabel = notice.scanType === "uncertain"
+    ? (isFrench ? "Classification incertaine" : "Classification uncertain")
+    : notice.scanType === "printed"
+      ? (isFrench ? "Document imprimé" : "Printed document")
+      : (isFrench ? "Analyse en repli" : "Fallback analysis");
+  const sourceLanguage = languageLabel(notice.sourceLanguage);
+  $("source-status").textContent = `${typeLabel}${sourceLanguage ? ` · ${sourceLanguage}` : ""}`;
+  $("source-status").className = "result-heading warn";
+  $("transcription-warning").textContent = notice.text;
+  $("transcription-warning").hidden = !notice.text;
+  $("translation-status").textContent = isFrench
+    ? "Utilisation du flux de vérification existant…"
+    : "Using the existing review workflow…";
+  $("translation-status").className = "result-heading progress-heading";
+}
+
+function showComparisonView(view, chosen = true) {
+  comparisonView = view === "translated" ? "translated" : "original";
+  if (chosen) comparisonViewChosen = true;
+  document.querySelectorAll("[data-preview-view]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.previewView === comparisonView));
+  });
+  if (!comparisonResult) return;
+  const currentFrame = $("translation-visual");
+  if (comparisonView === "original") {
+    const info = comparisonResult.document || {};
+    const original = info.original_preview || {};
+    if (currentFrame.querySelector(".scan-base")?.getAttribute("src") === original.url) return;
+    const frame = el("div", { id: "translation-visual", className: "visual-frame" },
+      el("img", {
+        className: "scan-base",
+        src: original.url || "",
+        alt: document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Image originale du document" : "Original document image",
+      }));
+    frame.style.aspectRatio = `${original.width || 900} / ${original.height || 1273}`;
+    $("translation-visual").replaceWith(frame);
+    return;
+  }
+  const translatedUrl = comparisonResult.translation?.preview?.target_text_url;
+  if (translatedUrl && currentFrame.querySelector("img")?.getAttribute("src") === translatedUrl) return;
+  currentFrame.replaceWith(makeVisualFrame(comparisonResult));
+}
+
+function waitForTargetLanguage(signal, generation) {
+  const select = $("target-language");
+  return new Promise((resolve) => {
+    const finish = (value) => {
+      select.removeEventListener("change", onChange);
+      signal.removeEventListener("abort", onAbort);
+      resolve(value);
+    };
+    const onChange = () => {
+      if (select.value) finish(select.value);
+    };
+    const onAbort = () => finish("");
+    if (signal.aborted || generation !== processingGeneration) {
+      finish("");
+      return;
+    }
+    select.addEventListener("change", onChange);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal, generation) {
   const api = diagnosticApiBase();
+  const stale = () => signal.aborted || generation !== processingGeneration;
   const form = new FormData();
   form.append("file", file);
   form.append("request_id", requestId);
   form.append("first_page_only_confirmed", String(firstPageOnlyConfirmed));
   let uploaded;
   try {
-    uploaded = await fetch(`${api}/v1/diagnostics`, { method: "POST", body: form });
+    uploaded = await fetch(`${api}/v1/diagnostics`, { method: "POST", body: form, signal });
   } catch (error) {
+    if (stale()) return null;
     console.info("Diagnostic API is not routed yet; using the existing processing API.", error);
     return { fallbackToLegacy: true, fallbackReason: "Could not connect to the diagnostic API. Check the tunnel URL and port 8000 service." };
   }
+  if (stale()) return null;
   if ([404, 405, 501].includes(uploaded.status)) return { fallbackToLegacy: true, fallbackReason: `The API is reachable, but POST /v1/diagnostics returned HTTP ${uploaded.status}.` };
   if (uploaded.status === 409) {
     const detail = await uploaded.json().catch(() => ({}));
     if (detail.detail?.code === "first_page_confirmation_required") {
       const confirmed = window.confirm(detail.detail.message || "Only the first page will be treated. Continue?");
       if (!confirmed) throw new Error("First-page-only processing was cancelled.");
-      return callDiagnosticApi(file, true, requestId);
+      return callDiagnosticApi(file, true, requestId, signal, generation);
     }
   }
   if (!uploaded.ok) throw await apiNotice(uploaded, `Diagnostic upload failed: HTTP ${uploaded.status}`);
@@ -423,33 +870,66 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId = crypt
   const jobId = uploadResult.job_id;
   if (!jobId) return { fallbackToLegacy: true, fallbackReason: "The diagnostic API did not return a job id." };
 
-  let lastPreviewState = "";
+  let targetLanguage = "";
   for (let attempt = 0; attempt < 180; attempt++) {
-    if (attempt) await new Promise((resolve) => setTimeout(resolve, 750));
-    const response = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}`);
+    if (stale()) return null;
+    if (attempt) await sleep(750);
+    if (stale()) return null;
+    const response = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}`, { signal });
+    if (stale()) return null;
     if (!response.ok) throw new Error(`Diagnostic status failed: HTTP ${response.status}`);
     const diagnostic = await response.json();
-    if (diagnostic.status === "error") return { fallbackToLegacy: true, fallbackReason: diagnostic.message || "The diagnostic API job failed. Check its server log." };
-    if (diagnostic.status === "processing") updateProcessingStage(diagnostic.stage);
-    if (diagnostic.document?.mode === "native" && diagnostic.status === "preview_ready") {
-      return { fallbackToLegacy: true, fallbackReason: "This PDF contains native text; the fast API does not yet build a faithful translated PDF preview." };
+    if (stale()) return null;
+    const scanType = progressiveScanType(diagnostic.document);
+    const analyzing = diagnostic.status === "preview_ready" && diagnostic.progress?.stage === "analyzing";
+    if (diagnostic.preview?.original_png_url &&
+        (analyzing || (diagnostic.status === "error" && !scanType))) {
+      renderDiagnosticAnalysis(diagnostic, api, generation);
     }
-    if (diagnostic.document?.mode === "scan" && diagnostic.status === "preview_ready" && !ocrWordBoxes(diagnostic).length) {
-      return { fallbackToLegacy: true, fallbackReason: "The OCR service returned no usable detection boxes. Check the Vision worker log." };
+    if (diagnostic.status === "error") {
+      throw new Error(diagnosticErrorMessage(
+        diagnostic,
+        document.documentElement.lang?.toLowerCase().startsWith("fr")
+      ));
     }
-    const previewState = `${diagnostic.status}:${diagnostic.translations?.length || 0}:${diagnostic.translation_status || ""}:${ocrWordBoxes(diagnostic).length}`;
-    if (diagnostic.document?.mode === "scan" && diagnostic.status === "preview_ready" && previewState !== lastPreviewState) {
-      renderDiagnostic(diagnostic, api);
-      lastPreviewState = previewState;
+    if (diagnostic.status === "cancelled") {
+      throw new Error(diagnostic.message || "Document analysis was cancelled.");
+    }
+    if (diagnostic.status === "fallback_required" || diagnostic.document?.mode === "native") {
+      return {
+        fallbackToLegacy: true,
+        fallbackReason: diagnostic.message || "Using the existing processing flow.",
+        diagnosticFallback: diagnostic,
+      };
+    }
+    if (analyzing) continue;
+    if (canStartProgressiveHandwriting(diagnostic) && !targetLanguage) {
+      renderProgressivePreview(diagnostic, api, generation, "", jobId);
+      const selectedLanguage = await waitForTargetLanguage(signal, generation);
+      if (stale() || !selectedLanguage) return null;
+      targetLanguage = LANGUAGE_CODES[languageLabel(selectedLanguage)] || selectedLanguage;
+      $("target-language").disabled = true;
+      renderProgressivePreview({ ...diagnostic, status: "preview_ready", stage: "translating" }, api, generation, targetLanguage, jobId);
+      const translateForm = new FormData();
+      translateForm.append("target_language", targetLanguage);
+      const translateResponse = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}/translate`, {
+        method: "POST",
+        body: translateForm,
+        signal,
+      });
+      if (stale()) return null;
+      if (!translateResponse.ok) throw await apiNotice(translateResponse, `Could not start translation: HTTP ${translateResponse.status}`);
+      continue;
+    }
+    if (diagnostic.status === "awaiting_target" && !canStartProgressiveHandwriting(diagnostic)) {
+      throw new Error("The API returned an unsupported target-selection classification.");
+    }
+    if (diagnostic.status === "preview_ready" && scanType === "handwritten") {
+      renderProgressivePreview(diagnostic, api, generation, targetLanguage, jobId);
     }
     if (diagnostic.status === "done") {
-      if (diagnostic.document?.mode === "native") return { fallbackToLegacy: true, fallbackReason: "This PDF contains native text; the fast API does not yet build a faithful translated PDF preview." };
-      if (diagnostic.document?.mode === "scan" &&
-          (!ocrWordBoxes(diagnostic).length || diagnostic.translation_status !== "ready")) {
-        return { fallbackToLegacy: true, fallbackReason: "OCR or translation returned no preview. Check the API log and its provider configuration." };
-      }
-      if (diagnostic.document?.mode === "scan") renderDiagnostic(diagnostic, api);
-      return { ...diagnostic, renderedInProgress: diagnostic.document?.mode === "scan" };
+      if (scanType !== "handwritten") throw new Error("The API completed without a handwritten classification.");
+      return normalizeDiagnostic(diagnostic, api, targetLanguage);
     }
   }
   throw new Error("Diagnostic processing timed out");
@@ -457,48 +937,6 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId = crypt
 
 function artifactUrl(api, path) {
   return path ? new URL(path, `${api}/`).href : "";
-}
-
-function renderDiagnostic(diagnostic, api) {
-  const documentInfo = diagnostic.document || {};
-  const preview = diagnostic.preview || {};
-  const targets = diagnostic.translations || [];
-  const firstTarget = targets[0] || {};
-  const normalized = {
-    fastDiagnostic: diagnostic,
-    document: {
-      ...documentInfo,
-      kind: documentInfo.kind || (documentInfo.mode === "scan" ? "scan" : "other"),
-      original_preview: {
-        url: artifactUrl(api, preview.original_png_url),
-        width: preview.width,
-        height: preview.height,
-      },
-    },
-    transcription: { status: "needs_review" },
-    translation: {
-      status: diagnostic.translation_status === "unavailable" ? "error" :
-        diagnostic.status === "preview_ready" ? "processing" : "needs_review",
-      target_language: firstTarget.language,
-      estimated_word_count: firstTarget.estimated_word_count,
-      reduction_percent: firstTarget.reduction_percent,
-      preview: {
-        source_text_url: artifactUrl(api, preview.source_text_png_url),
-        target_text_url: artifactUrl(api, firstTarget.sample_png_url),
-      },
-    },
-    targetPreviews: targets.map((target) => ({
-      language: target.language,
-      url: artifactUrl(api, target.sample_png_url),
-    })),
-    translations: targets.map((target) => ({
-      target_language: target.language,
-      estimated_word_count: target.estimated_word_count,
-      reduction_percent: target.reduction_percent,
-    })),
-  };
-  absoluteArtifactUrls(normalized, api);
-  render(normalized);
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -619,13 +1057,12 @@ function makeCoreSourceFlow(result) {
 
 function makeDiagnosticTranslationFlow(result) {
   const info = result.document || {};
-  const preview = result.fastDiagnostic?.preview || {};
   const targets = result.targetPreviews || [];
   const pageRatio = `${info.original_preview.width || 900} / ${info.original_preview.height || 1273}`;
   const source = el("div", { className: "flow-page text-preview" },
-    preview.source_text_png_url
-      ? el("img", { src: artifactUrl(diagnosticApiBase(), preview.source_text_png_url), alt: `${info.source_language || "Source"} transcription preview`, dataset: { zoomKind: "source-plain" } })
-      : el("span", { className: "missing-source" }, "Preparing source text preview…"));
+    info.original_preview.url
+      ? el("img", { src: info.original_preview.url, alt: "Original document image", dataset: { zoomKind: "source-plain" } })
+      : el("span", { className: "missing-source" }, "Original document preview unavailable."));
   const targetPage = el("div", { className: "flow-page target-preview" });
   source.style.setProperty("--page-ratio", pageRatio);
   targetPage.style.setProperty("--page-ratio", pageRatio);
@@ -716,8 +1153,31 @@ function render(result) {
   const documentInfo = result.document || {};
   const transcription = result.transcription || {};
   const translation = result.translation || {};
-  const words = documentInfo.word_count ?? result.words ?? 0;
-  const language = documentInfo.source_language || result.language || "Unknown";
+  const isHandwritingDiagnostic = progressiveScanType(result.fastDiagnostic?.document) === "handwritten";
+  const diagnosticFallback = result.webDiagnosticFallback;
+  const hasDiagnosticFallback = Boolean(diagnosticFallback);
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  const fallbackNotice = hasDiagnosticFallback ? diagnosticFallbackNotice(diagnosticFallback, isFrench) : null;
+  if (isHandwritingDiagnostic) comparisonResult = result;
+  $("transcription-warning").hidden = !isHandwritingDiagnostic && !fallbackNotice?.text;
+  if (isHandwritingDiagnostic) {
+    const reviewNotice = diagnosticReviewNotice(result.fastDiagnostic?.document || documentInfo, isFrench);
+    const transcriptionNotice = isFrench
+      ? "Transcription automatique, à vérifier."
+      : "Automatic transcription — please verify.";
+    $("transcription-warning").textContent = [reviewNotice, transcriptionNotice].filter(Boolean).join(" ");
+  } else if (hasDiagnosticFallback) {
+    $("transcription-warning").textContent = fallbackNotice.text;
+  }
+  $("preview-compare").hidden = !isHandwritingDiagnostic;
+  document.querySelectorAll("[data-preview-view]").forEach((button) => {
+    button.disabled = button.dataset.previewView === "translated" &&
+      (!isHandwritingDiagnostic || !result.fastDiagnostic?.preview?.translated_image_url);
+  });
+  const words = isHandwritingDiagnostic
+    ? documentInfo.estimated_word_count ?? documentInfo.word_count ?? result.words ?? 0
+    : documentInfo.word_count ?? result.words ?? 0;
+  const language = documentInfo.source_language || result.language || fallbackNotice?.sourceLanguage || "Unknown";
   const kind = documentInfo.kind || result.kind || "other";
   const isScannedDocument = documentInfo.mode === "scan" ||
     ["printed_scan", "handwriting", "scan"].includes(kind);
@@ -728,23 +1188,36 @@ function render(result) {
   const pdfKeyFor = (format) => (format === "PDF" ? pdfKey : null);
 
   const noTranscriptionNeeded = documentInfo.transcription_needed === false;
-  $("source-status").textContent = noTranscriptionNeeded
-    ? REVIEW_STATUS
-    : statusText(transcription.status, documentInfo.processing_label || "Transcription");
+  const fallbackTypeLabel = fallbackNotice?.scanType === "uncertain"
+    ? (isFrench ? "Classification incertaine" : "Classification uncertain")
+    : fallbackNotice?.scanType === "printed"
+      ? (isFrench ? "Document imprimé détecté" : "Printed document detected")
+      : fallbackNotice?.scanType === "handwritten"
+        ? (isFrench ? "Écriture manuscrite détectée automatiquement" : "Handwriting detected automatically")
+        : "";
+  $("source-status").textContent = hasDiagnosticFallback && fallbackTypeLabel
+    ? `${fallbackTypeLabel}${fallbackNotice.sourceLanguage || language !== "Unknown" ? ` · ${languageLabel(fallbackNotice.sourceLanguage || language)}` : ""}`
+    : isHandwritingDiagnostic
+    ? `${document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Écriture manuscrite détectée automatiquement" : "Handwriting detected automatically"} · ${languageLabel(language)}`
+    : noTranscriptionNeeded
+      ? REVIEW_STATUS
+      : statusText(transcription.status, documentInfo.processing_label || "Transcription");
   $("source-status").hidden = false;
   $("source-status").className = "result-heading warn";
   $("translation-status").textContent = statusText(translation.status, "Translation");
   $("translation-status").hidden = false;
   $("translation-status").className = "result-heading warn";
   const metrics = [
-    el("div", { title: "words" }, el("strong", {}, `${words}w`)),
+    el("div", { title: documentInfo.word_count_is_estimated ? "Estimated total word count." : "words" },
+      el("strong", {}, `${words}w`),
+      el("span", {}, documentInfo.word_count_is_estimated ? "estimated total" : "words")),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
   const updateTranscriptionReduction = () => {
-    const stats = [metrics[0]];
-    if (documentInfo.page_count !== null && documentInfo.page_count !== undefined) {
+    const stats = isHandwritingDiagnostic ? [] : [metrics[0]];
+    if (!isHandwritingDiagnostic && documentInfo.page_count !== null && documentInfo.page_count !== undefined) {
       stats.push(el("div", {}, el("strong", {}, String(documentInfo.page_count)), el("span", {}, "pages")));
     }
-    stats.push(metrics[1]);
+    if (!isHandwritingDiagnostic) stats.push(metrics[1]);
     if (uploadedBytes > 0) {
       stats.push(sizeReductionMetric(0, "Uploaded file size."));
     }
@@ -807,6 +1280,11 @@ function render(result) {
   formatLabel.textContent = noTranscriptionNeeded ? "Download as" : "Transcribe to";
   transcriptionAction.hidden = false;
   transcriptionDelivery.hidden = noTranscriptionNeeded;
+  if (isHandwritingDiagnostic) {
+    $("source-view-language").parentElement.hidden = true;
+    $("transcribe-format").parentElement.hidden = true;
+    transcriptionDelivery.hidden = true;
+  }
   const sourceStatus = $("source-status");
   const sourceStatusText = sourceStatus.textContent, sourceStatusClass = sourceStatus.className;
   const updateTranscriptionOffer = () => {
@@ -825,8 +1303,12 @@ function render(result) {
         return;
       }
     }
-    transcriptionAction.textContent = `Download for ${price(words, kind, "transcribe")}`;
-    transcriptionAction.href = `/pricing.html?service=transcription&format=${encodeURIComponent(format)}`;
+    transcriptionAction.textContent = isHandwritingDiagnostic
+      ? (document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Télécharger" : "Download")
+      : `Download for ${price(words, kind, "transcribe")}`;
+    transcriptionAction.href = isHandwritingDiagnostic
+      ? "/pricing.html"
+      : `/pricing.html?service=transcription&format=${encodeURIComponent(format)}`;
     transcriptionAction.hidden = false;
   };
   $("transcribe-format").onchange = updateTranscriptionOffer;
@@ -840,12 +1322,20 @@ function render(result) {
   // Original language first (back to plain transcription), then the targets, most popular first.
   const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
   const earlySelectedLanguage = progressRendered ? $("source-view-language").value : "";
-  const hasEarlyTargetSelection = Boolean(earlySelectedLanguage) && earlySelectedLanguage !== language;
+  const targetLanguage = isHandwritingDiagnostic ? translation.target_language : "";
+  const hasEarlyTargetSelection = isHandwritingDiagnostic
+    ? Boolean(targetLanguage)
+    : Boolean(earlySelectedLanguage) && earlySelectedLanguage !== language;
   if (pendingOperation && pendingOperation.previousLanguage === "") {
     pendingOperation.previousLanguage = language;
   }
-  fillSelect($("target-language"), viewLanguages, hasEarlyTargetSelection ? earlySelectedLanguage : defaultTarget);
-  fillSelect($("source-view-language"), viewLanguages, hasEarlyTargetSelection ? earlySelectedLanguage : language);
+  fillSelect($("target-language"), viewLanguages, isHandwritingDiagnostic
+    ? targetLanguage
+    : hasEarlyTargetSelection ? earlySelectedLanguage : defaultTarget);
+  $("target-language").disabled = false;
+  fillSelect($("source-view-language"), viewLanguages, isHandwritingDiagnostic
+    ? targetLanguage
+    : hasEarlyTargetSelection ? earlySelectedLanguage : language);
   $("source-view-language").parentElement.hidden = false;
   $("target-language").parentElement.hidden = false;
   const chosenTranslationFormat = progressRendered && $("translation-format").value ? $("translation-format").value : "PDF";
@@ -872,7 +1362,9 @@ function render(result) {
     const translationDelivery = $("translation-delivery");
     const pricingUrl = `/pricing.html?language=${encodeURIComponent(LANGUAGE_CODES[selected] || selected)}&format=${encodeURIComponent(formatName)}`;
     const setPaidOffer = () => {
-      translationAction.textContent = `Download for ${price(words, kind, "translate")}`;
+      translationAction.textContent = isHandwritingDiagnostic
+        ? `${document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Télécharger pour" : "Download for"} ${selected} · ${price(words, kind, "translate")}`
+        : `Download for ${price(words, kind, "translate")}`;
       translationAction.href = pricingUrl;
       translationDelivery.hidden = false;
     };
@@ -884,7 +1376,7 @@ function render(result) {
       if (uploadedBytes > 0) fallbackMetrics.push(sizeReductionMetric(0, "Uploaded file size."));
       $("translation-stats").replaceChildren(...fallbackMetrics);
       $("translation-stats").hidden = false;
-      translationDelivery.textContent = `Delivery: ${deliveryDate(words)}`;
+      translationDelivery.textContent = `${isHandwritingDiagnostic ? "Ready" : "Delivery"}: ${deliveryDate(words)}`;
       return;
     }
     translationStatus.textContent = translationStatusText;
@@ -905,20 +1397,25 @@ function render(result) {
     }
     const countValue = selectedTranslation?.estimated_word_count ??
       (translation.target_language === selected ? translation.estimated_word_count : null);
-    const count = Number(countValue) || null;
+    const count = countValue !== null && countValue !== undefined && countValue !== "" &&
+      Number.isFinite(Number(countValue))
+      ? Number(countValue)
+      : null;
     const translationReductionValue = selectedTranslation?.reduction_percent !== undefined
       ? selectedTranslation.reduction_percent
       : translation.target_language === selected ? translation.reduction_percent : null;
     const translationReduction = finitePercent(translationReductionValue);
     const translationMetrics = [
-      el("div", { title: count ? "estimated words" : "words" }, el("strong", {}, count ? `~${count}w` : `${words}w`)),
+      el("div", { title: count !== null ? "estimated words" : "words" }, el("strong", {}, count !== null ? `~${count}w` : `${words}w`)),
     ];
     if (uploadedBytes > 0) {
       translationMetrics.push(sizeReductionMetric(translationReduction ?? 0, "File size."));
     }
     $("translation-stats").replaceChildren(...translationMetrics);
     $("translation-stats").hidden = false;
-    translationDelivery.textContent = `Delivery: ${deliveryDate(count || words)}`;
+    translationDelivery.textContent = `${isHandwritingDiagnostic
+      ? document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Prêt" : "Ready"
+      : "Delivery"}: ${deliveryDate(count ?? words)}`;
   };
   let currentLanguage = hasEarlyTargetSelection ? earlySelectedLanguage : language;
   restoreLanguageView = (lang) => {
@@ -945,6 +1442,7 @@ function render(result) {
   $("target-language").onchange = () => handleLanguageChange($("target-language").value);
   $("translation-format").onchange = updateTranslationOffer;
   $("translate-action").hidden = false;
+  $("translate-action").setAttribute("aria-disabled", "false");
   $("translation-delivery").hidden = false;
   updateTranslationOffer();
 
@@ -952,10 +1450,21 @@ function render(result) {
     $("translation-visual").replaceWith(makeVisualFrame(result));
   }
   $("upload-panel").hidden = true;
-  if (!hasEarlyTargetSelection) showPreview();
+  if (isHandwritingDiagnostic) {
+    $("work").classList.remove("single-document-preview");
+    $("source-panel").hidden = false;
+    $("translation-panel").hidden = false;
+    showComparisonView(comparisonView, false);
+  } else if (!hasEarlyTargetSelection) {
+    showPreview();
+  }
 }
 
 const drop = $("drop"), input = $("file");
+void refreshDiagnosticHealth();
+document.querySelectorAll("[data-preview-view]").forEach((button) => {
+  button.onclick = () => showComparisonView(button.dataset.previewView);
+});
 document.querySelectorAll(".tool-button").forEach((button) => {
   button.onclick = () => {
     const tool = button.dataset.tool;
@@ -1009,6 +1518,13 @@ function showZoomPage(pageNumber) {
 }
 
 const ZOOM_ENABLED = false;   // enlarged preview switched off for now
+$("preview-compare")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-preview-view]");
+  if (button && !button.disabled) showComparisonView(button.dataset.previewView);
+});
+$("translate-action")?.addEventListener("click", (event) => {
+  if ($("translate-action").getAttribute("aria-disabled") === "true") event.preventDefault();
+});
 $("work").addEventListener("click", (event) => {
   if (!ZOOM_ENABLED) return;
   const image = event.target.closest(".visual-frame img");
@@ -1027,24 +1543,26 @@ $("work").addEventListener("click", (event) => {
   showZoomPage(1);
   zoomDialog.showModal();
 });
-zoomPrev.onclick = () => zoomState && showZoomPage(Math.max(1, zoomState.page - 1));
-zoomNext.onclick = () => zoomState && showZoomPage(Math.min(zoomState.pageCount, zoomState.page + 1));
-$("zoom-close").onclick = () => zoomDialog.close();
-zoomDialog.addEventListener("click", (event) => {
-  if (event.target === zoomDialog) zoomDialog.close();
-});
-zoomDialog.addEventListener("keydown", (event) => {
-  if (event.key === "ArrowLeft" && zoomState) zoomPrev.click();
-  if (event.key === "ArrowRight" && zoomState) zoomNext.click();
-});
-zoomDialog.addEventListener("close", () => {
-  zoomContent.replaceChildren();
-  zoomPageCount.textContent = "";
-  zoomPrev.hidden = true;
-  zoomNext.hidden = true;
-  zoomPageCount.hidden = true;
-  zoomState = null;
-});
+if (zoomDialog && zoomContent && zoomPrev && zoomNext && zoomPageCount) {
+  zoomPrev.onclick = () => zoomState && showZoomPage(Math.max(1, zoomState.page - 1));
+  zoomNext.onclick = () => zoomState && showZoomPage(Math.min(zoomState.pageCount, zoomState.page + 1));
+  $("zoom-close").onclick = () => zoomDialog.close();
+  zoomDialog.addEventListener("click", (event) => {
+    if (event.target === zoomDialog) zoomDialog.close();
+  });
+  zoomDialog.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowLeft" && zoomState) zoomPrev.click();
+    if (event.key === "ArrowRight" && zoomState) zoomNext.click();
+  });
+  zoomDialog.addEventListener("close", () => {
+    zoomContent.replaceChildren();
+    zoomPageCount.textContent = "";
+    zoomPrev.hidden = true;
+    zoomNext.hidden = true;
+    zoomPageCount.hidden = true;
+    zoomState = null;
+  });
+}
 let activeFileDrags = 0;
 const hasDraggedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
 const setDragging = (on) => {

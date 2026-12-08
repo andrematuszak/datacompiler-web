@@ -28,6 +28,7 @@
   <header><div class="wrap"><a class="logo" href="/" aria-label="DataCompiler home"><img src="/logo.png" alt="DataCompiler" width="104" height="40"></a><nav aria-label="Main navigation"><a href="/pricing.html">Pricing</a><a href="/guides.html">Guides</a><a href="/contact.html">Contact</a><a href="/clients.html">Clients</a><a href="/professionals.html">Professionals</a><a href="/faq.html">FAQ</a><a href="/fr/" hreflang="fr">FR</a></nav></div></header>
   <main class="wrap">
     <h1 class="sr-only">Document transcription and translation service</h1>
+    <p id="diagnostic-health" class="diagnostic-health" role="status" aria-live="polite">Checking handwriting preview availability…</p>
     <section id="upload-panel" class="upload-panel" aria-label="Upload a document">
       <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a PDF">
         <strong>Drop a file</strong><span>or click to upload</span><small hidden>PDF, JPG or PNG</small>
@@ -53,6 +54,7 @@
           </div>
         </div>
         <h2 id="source-status" class="result-heading"></h2>
+        <p id="transcription-warning" class="transcription-warning" hidden></p>
         <div id="source-visual" class="visual-frame"></div>
       </section>
       <section id="translation-panel" class="panel" aria-label="Translation result">
@@ -71,6 +73,10 @@
           </div>
         </div>
         <h2 id="translation-status" class="result-heading"></h2>
+        <div id="preview-compare" class="preview-compare" role="group" aria-label="Compare original and translated preview" hidden>
+          <button type="button" data-preview-view="original" aria-pressed="true">Original</button>
+          <button type="button" data-preview-view="translated" aria-pressed="false">Translated</button>
+        </div>
         <div id="translation-visual" class="visual-frame"></div>
       </section>
     </div>
