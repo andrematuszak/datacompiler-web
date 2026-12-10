@@ -702,7 +702,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   $("translate-action").setAttribute("aria-disabled", String(Boolean(targetLanguage) && !hasEstimate));
 
   if (!comparisonViewChosen && completed > 0) comparisonView = "translated";
-  $("preview-compare").hidden = false;
+  $("preview-compare").hidden = !targetLanguage;
   $("preview-compare").setAttribute("aria-label", isFrench ? "Comparer l’original et l’aperçu traduit" : "Compare original and translated preview");
   document.querySelectorAll("[data-preview-view]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.previewView === comparisonView));
@@ -713,8 +713,9 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       : button.dataset.previewView === "translated" ? "Translated" : "Original";
   });
   showComparisonView(comparisonView, false);
-  $("work").classList.remove("single-document-preview");
-  $("source-panel").hidden = false;
+  $("translation-visual").classList.toggle("show-original", Boolean(targetLanguage) && comparisonView === "original");
+  $("work").classList.add("single-document-preview");
+  $("source-panel").hidden = true;
   $("translation-panel").hidden = false;
   $("upload-panel").hidden = true;
   $("work").hidden = false;
@@ -1210,7 +1211,7 @@ function render(result) {
   const metrics = [
     el("div", { title: documentInfo.word_count_is_estimated ? "Estimated total word count." : "words" },
       el("strong", {}, `${words}w`),
-      el("span", {}, documentInfo.word_count_is_estimated ? "estimated total" : "words")),
+      ...(documentInfo.word_count_is_estimated ? [el("span", {}, "estimated total")] : [])),
     el("div", {}, el("strong", {}, language), el("span", {}, "language"))];
   const updateTranscriptionReduction = () => {
     const stats = isHandwritingDiagnostic ? [] : [metrics[0]];
