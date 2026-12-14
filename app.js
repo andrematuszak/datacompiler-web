@@ -653,6 +653,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   }
   $("stats").replaceChildren(...leftStats);
   $("stats").hidden = false;
+  if ($("gt-empty-bar")) $("gt-empty-bar").hidden = true;
   if ($("source-visual")) $("source-visual").hidden = false;
   $("work").classList.add("single-document-preview");
   if ($("translation-panel")) $("translation-panel").hidden = true;
