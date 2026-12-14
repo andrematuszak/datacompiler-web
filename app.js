@@ -635,7 +635,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
   $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
   const compiledArtifact = documentInfo.compiled_artifact || "compiled.pdf";
-  $("transcribe-action").href = `${DIAGNOSTIC_API_BASE}/v1/diagnostics/${encodeURIComponent(jobId)}/${encodeURIComponent(compiledArtifact)}`;
+  $("transcribe-action").href = `${RUNTIME.DIAGNOSTIC_API_BASE}/v1/diagnostics/${encodeURIComponent(jobId)}/${encodeURIComponent(compiledArtifact)}`;
   $("transcribe-action").setAttribute("download", compiledArtifact);
   $("transcribe-action").hidden = false;
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
