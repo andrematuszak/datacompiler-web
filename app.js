@@ -1661,3 +1661,24 @@ if (gtShowOriginal) {
     if (translationPanel) translationPanel.hidden = !active;
   });
 }
+
+const gtCopy = $("gt-copy");
+if (gtCopy) {
+  gtCopy.addEventListener("click", async () => {
+    const text = ($("source-status") && $("source-status").textContent) || "";
+    if (navigator.clipboard && text) {
+      await navigator.clipboard.writeText(text);
+    }
+  });
+}
+
+const gtClose = $("gt-close");
+if (gtClose) {
+  gtClose.addEventListener("click", () => {
+    if ($("work")) $("work").hidden = true;
+    if ($("upload-panel")) $("upload-panel").hidden = false;
+    if ($("gt-empty-bar")) $("gt-empty-bar").hidden = false;
+    if ($("gt-bar")) $("gt-bar").hidden = true;
+    if ($("file")) $("file").value = "";
+  });
+}
