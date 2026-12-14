@@ -692,7 +692,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   $("translation-status").className = "result-heading progress-heading";
   fillSelect($("translation-format"), FORMATS,
     FORMATS.includes($("translation-format").value) ? $("translation-format").value : "PDF");
-  $("translation-format").parentElement.hidden = false;
+  if ($("translation-format")) $("translation-format").parentElement.hidden = false;
   $("translation-stats").replaceChildren(...(hasEstimate ? [
     el("div", { title: isFrench ? "Estimation du nombre total de mots" : "Estimated total word count" },
       el("strong", {}, `~${estimatedWords}w`),
@@ -780,7 +780,7 @@ function renderDiagnosticAnalysis(diagnostic, api, generation) {
   $("translate-action").setAttribute("aria-disabled", "false");
   $("preview-compare").hidden = true;
   $("target-language").parentElement.hidden = true;
-  $("translation-format").parentElement.hidden = true;
+  if ($("translation-format")) $("translation-format").parentElement.hidden = true;
   $("work").classList.add("single-document-preview");
   $("source-panel").hidden = false;
   $("translation-panel").hidden = true;
@@ -1359,7 +1359,7 @@ function render(result) {
   $("target-language").parentElement.hidden = false;
   const chosenTranslationFormat = progressRendered && $("translation-format").value ? $("translation-format").value : "PDF";
   fillSelect($("translation-format"), FORMATS, chosenTranslationFormat);
-  $("translation-format").parentElement.hidden = false;
+  if ($("translation-format")) $("translation-format").parentElement.hidden = false;
   const translationStatus = $("translation-status");
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
   const updateTranslationOffer = (event) => {
