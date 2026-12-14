@@ -222,8 +222,8 @@ function resetForNewFile() {
   $("target-language").disabled = false;
   $("target-language").onchange = null;
   $("translate-action").setAttribute("aria-disabled", "false");
-  $("source-view-language").parentElement.hidden = false;
-  $("transcribe-format").parentElement.hidden = false;
+  if ($("source-view-language")) $("source-view-language").parentElement.hidden = false;
+  if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = false;
   $("transcription-delivery").hidden = true;
   $("source-visual").replaceChildren();
   $("source-visual").classList.remove("diagnostic-flow-frame");
@@ -1287,17 +1287,19 @@ function render(result) {
   }
 
   const chosenTranscribeFormat = progressRendered && $("transcribe-format").value ? $("transcribe-format").value : "PDF";
-  fillSelect($("transcribe-format"), FORMATS, chosenTranscribeFormat);
-  $("transcribe-format").parentElement.hidden = false;
+  if ($("transcribe-format")) {
+    fillSelect($("transcribe-format"), FORMATS, chosenTranscribeFormat);
+    $("transcribe-format").parentElement.hidden = false;
+  }
   const transcriptionAction = $("transcribe-action");
   const transcriptionDelivery = $("transcription-delivery");
-  const formatLabel = $("transcribe-format").parentElement.querySelector("span");
-  formatLabel.textContent = noTranscriptionNeeded ? "Download as" : "Transcribe to";
-  transcriptionAction.hidden = false;
-  transcriptionDelivery.hidden = noTranscriptionNeeded;
+  const formatLabel = $("transcribe-format") ? $("transcribe-format").parentElement.querySelector("span") : null;
+  if (formatLabel) formatLabel.textContent = noTranscriptionNeeded ? "Download as" : "Transcribe to";
+  if (transcriptionAction) transcriptionAction.hidden = false;
+  if (transcriptionDelivery) transcriptionDelivery.hidden = noTranscriptionNeeded;
   if (isHandwritingDiagnostic) {
-    $("source-view-language").parentElement.hidden = true;
-    $("transcribe-format").parentElement.hidden = true;
+    if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
+    if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
     transcriptionDelivery.hidden = true;
   }
   const sourceStatus = $("source-status");
@@ -1351,7 +1353,7 @@ function render(result) {
   fillSelect($("source-view-language"), viewLanguages, isHandwritingDiagnostic
     ? targetLanguage
     : hasEarlyTargetSelection ? earlySelectedLanguage : language);
-  $("source-view-language").parentElement.hidden = false;
+  if ($("source-view-language")) $("source-view-language").parentElement.hidden = false;
   $("target-language").parentElement.hidden = false;
   const chosenTranslationFormat = progressRendered && $("translation-format").value ? $("translation-format").value : "PDF";
   fillSelect($("translation-format"), FORMATS, chosenTranslationFormat);
