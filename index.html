@@ -30,15 +30,16 @@
   <main class="wrap">
     <h1 class="sr-only">Document transcription and translation service</h1>
     <p id="diagnostic-health" class="diagnostic-health" role="status" aria-live="polite">Checking handwriting preview availability…</p>
-    <section id="upload-panel" class="upload-panel" aria-label="Upload a document">
-      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a PDF">
-        <strong>Drop a file</strong><span>or click to upload</span><small hidden>PDF, JPG or PNG</small>
-        <div class="analyze-bar" id="analyze-bar" hidden><i></i></div>
-        <input id="file" type="file" hidden>
-      </div>
-      <p id="error" class="status warn" hidden role="alert"></p>
-    </section>
-    <div id="work" class="work" hidden>
+    <div class="gt-shell">
+      <section id="upload-panel" class="upload-panel" aria-label="Upload a document">
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a PDF">
+          <strong>Drop a file</strong><span>or click to upload</span><small hidden>PDF, JPG or PNG</small>
+          <div class="analyze-bar" id="analyze-bar" hidden><i></i></div>
+          <input id="file" type="file" hidden>
+        </div>
+        <p id="error" class="status warn" hidden role="alert"></p>
+      </section>
+      <div id="work" class="work" hidden>
       <section id="source-panel" class="panel" aria-label="Transcribed document">
         <div class="bar">
           <div class="stats" id="stats"></div>
@@ -83,6 +84,7 @@
         </div>
         <div id="translation-visual" class="visual-frame"></div>
       </section>
+      </div>
     </div>
   </main>
   <dialog id="image-zoom" class="image-zoom" aria-label="Enlarged document preview">

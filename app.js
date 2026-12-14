@@ -1634,25 +1634,6 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
     const gtBar = $("gt-bar");
     if (gtBar) {
       gtBar.hidden = false;
-      const detected = $("gt-detected-lang");
-      if (detected) {
-        const langText = (statusEl.textContent || "").trim() || "Polish";
-        detected.textContent = `Detect Language (${langText})`;
-      }
-      const targetsEl = $("gt-target-langs");
-      if (targetsEl && targetsEl.children.length === 0) {
-        for (const lang of ["English", "French", "German"]) {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "tool-button";
-          b.textContent = lang;
-          b.addEventListener("click", () => {
-            targetsEl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
-            b.setAttribute("aria-pressed", "true");
-          });
-          targetsEl.appendChild(b);
-        }
-      }
       const gtDownload = $("gt-download");
       const transcribeAction = $("transcribe-action");
       if (gtDownload && transcribeAction) {
@@ -1660,7 +1641,22 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
         gtDownload.setAttribute("download", transcribeAction.getAttribute("download") || "compiled.pdf");
       }
     }
-    btn.disabled = false;
-    btn.setAttribute("aria-pressed", "false");
+    btn.disabled = true;
+    btn.setAttribute("aria-pressed", "true");
   });
 });
+
+const gtShowOriginal = $("gt-show-original");
+if (gtShowOriginal) {
+  gtShowOriginal.addEventListener("change", () => {
+    const label = gtShowOriginal.closest("label");
+    const textSpan = label ? label.querySelector("span:last-child") : null;
+    const active = gtShowOriginal.checked;
+    if (label) label.classList.toggle("is-active", active);
+    if (textSpan) textSpan.textContent = active ? "Hide original" : "Show original";
+    const work = $("work");
+    const translationPanel = $("translation-panel");
+    if (work) work.classList.toggle("gt-compare-grid", active);
+    if (translationPanel) translationPanel.hidden = !active;
+  });
+}
