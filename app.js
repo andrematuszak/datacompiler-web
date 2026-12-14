@@ -653,7 +653,9 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   }
   $("stats").replaceChildren(...leftStats);
   $("stats").hidden = false;
-  if ($("source-visual")) $("source-visual").hidden = true;
+  if ($("source-visual")) $("source-visual").hidden = false;
+  $("work").classList.add("single-document-preview");
+  if ($("translation-panel")) $("translation-panel").hidden = true;
   configureProgressiveTargetSelect(jobId, documentInfo.source_language, documentInfo.source_language_code);
 
   const original = documentInfo.original_preview;
@@ -690,9 +692,11 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     : `${stageLabel} · ${progressText}`;
   $("translation-status").hidden = false;
   $("translation-status").className = "result-heading progress-heading";
-  fillSelect($("translation-format"), FORMATS,
-    FORMATS.includes($("translation-format").value) ? $("translation-format").value : "PDF");
-  if ($("translation-format")) $("translation-format").parentElement.hidden = false;
+  if ($("translation-format")) {
+    fillSelect($("translation-format"), FORMATS,
+      FORMATS.includes($("translation-format").value) ? $("translation-format").value : "PDF");
+    $("translation-format").parentElement.hidden = false;
+  }
   $("translation-stats").replaceChildren(...(hasEstimate ? [
     el("div", { title: isFrench ? "Estimation du nombre total de mots" : "Estimated total word count" },
       el("strong", {}, `~${estimatedWords}w`),
@@ -711,7 +715,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       ? `${isFrench ? "Télécharger pour" : "Download for"} ${targetName} · ${price(estimatedWords, "handwriting", "translate")}`
       : (isFrench ? "Traduction en cours…" : "Translating…");
   $("translate-action").href = hasEstimate
-    ? `/pricing.html?language=${encodeURIComponent(targetLanguage)}&format=${encodeURIComponent($("translation-format").value || "PDF")}`
+    ? `/pricing.html?language=${encodeURIComponent(targetLanguage)}&format=${encodeURIComponent(($("translation-format") && $("translation-format").value) || "PDF")}`
     : "/pricing.html";
   $("translate-action").setAttribute("aria-disabled", String(Boolean(targetLanguage) && !hasEstimate));
 
@@ -1627,6 +1631,35 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
     }
     statusEl.textContent = prevText;
     if (visualEl) visualEl.hidden = false;
+    const gtBar = $("gt-bar");
+    if (gtBar) {
+      gtBar.hidden = false;
+      const detected = $("gt-detected-lang");
+      if (detected) {
+        const langText = (statusEl.textContent || "").split("·")[1]?.trim() || "Polish";
+        detected.textContent = `Detect Language (${langText})`;
+      }
+      const targetsEl = $("gt-target-langs");
+      if (targetsEl && targetsEl.children.length === 0) {
+        for (const lang of ["English", "French", "German"]) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "tool-button";
+          b.textContent = lang;
+          b.addEventListener("click", () => {
+            targetsEl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+            b.setAttribute("aria-pressed", "true");
+          });
+          targetsEl.appendChild(b);
+        }
+      }
+      const gtDownload = $("gt-download");
+      const transcribeAction = $("transcribe-action");
+      if (gtDownload && transcribeAction) {
+        gtDownload.href = transcribeAction.href;
+        gtDownload.setAttribute("download", transcribeAction.getAttribute("download") || "compiled.pdf");
+      }
+    }
     btn.disabled = false;
     btn.setAttribute("aria-pressed", "false");
   });
