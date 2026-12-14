@@ -230,7 +230,7 @@
   </url>
   <url>
     <loc>https://data-compiler.com/handwritten-document-transcription.html</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -305,6 +305,12 @@
     <lastmod>2026-11-22</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://data-compiler.com/fr/transcription-documents-manuscrits.html</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://data-compiler.com/fr/traduire-documents-polonais-en-anglais.html</loc>
