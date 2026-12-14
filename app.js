@@ -688,7 +688,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const hasEstimate = Boolean(targetLanguage) && rawEstimatedWords !== null && rawEstimatedWords !== undefined &&
     rawEstimatedWords !== "" && Number.isFinite(estimatedWords) && estimatedWords >= 0;
   $("translation-status").textContent = !targetLanguage
-    ? (isFrench ? "Choisissez une langue pour commencer" : "Choose a language to start")
+    ? (sourceLanguage || (isFrench ? "Langue détectée" : "Detected language"))
     : `${stageLabel} · ${progressText}`;
   $("translation-status").hidden = false;
   $("translation-status").className = "result-heading progress-heading";
