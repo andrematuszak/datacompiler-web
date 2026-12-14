@@ -631,17 +631,29 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     : "Automatic transcription — please verify.";
   $("transcription-warning").textContent = [reviewNotice, transcriptionNotice].filter(Boolean).join(" ");
   $("transcription-warning").hidden = classification !== "handwritten";
-  $("source-view-language").parentElement.hidden = true;
-  $("transcribe-format").parentElement.hidden = true;
+  if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
+  if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
   $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
-  $("transcribe-action").href = "/pricing.html";
+  const compiledArtifact = documentInfo.compiled_artifact || "compiled.pdf";
+  $("transcribe-action").href = `${DIAGNOSTIC_API_BASE}/v1/diagnostics/${encodeURIComponent(jobId)}/${encodeURIComponent(compiledArtifact)}`;
+  $("transcribe-action").setAttribute("download", compiledArtifact);
   $("transcribe-action").hidden = false;
-  $("transcription-delivery").hidden = true;
-  const leftStats = uploadedBytes > 0
-    ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
-    : [];
+  if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
+  const displayBytes = documentInfo.compiled_size_bytes || uploadedBytes;
+  const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
+  const leftStats = [];
+  if (displayBytes > 0) {
+    leftStats.push(sizeReductionMetric(displayBytes, isFrench ? "Taille du fichier" : "File size"));
+  }
+  if (wordCount > 0) {
+    const wordEl = document.createElement("span");
+    wordEl.className = "stat-pill";
+    wordEl.textContent = `${wordCount} ${isFrench ? "mots" : "words"}`;
+    leftStats.push(wordEl);
+  }
   $("stats").replaceChildren(...leftStats);
   $("stats").hidden = false;
+  if ($("source-visual")) $("source-visual").hidden = true;
   configureProgressiveTargetSelect(jobId, documentInfo.source_language, documentInfo.source_language_code);
 
   const original = documentInfo.original_preview;
@@ -742,12 +754,12 @@ function renderDiagnosticAnalysis(diagnostic, api, generation) {
   $("source-status").className = "result-heading progress-heading";
   $("source-status").hidden = false;
   $("transcription-warning").hidden = true;
-  $("source-view-language").parentElement.hidden = true;
-  $("transcribe-format").parentElement.hidden = true;
+  if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
+  if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
   $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
-  $("transcribe-action").href = "/pricing.html";
+  $("transcribe-action").href = "#";
   $("transcribe-action").hidden = false;
-  $("transcription-delivery").hidden = true;
+  if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
   $("stats").replaceChildren(...(uploadedBytes > 0
     ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
     : []));
@@ -757,8 +769,10 @@ function renderDiagnosticAnalysis(diagnostic, api, generation) {
   $("translation-status").hidden = false;
   $("translation-stats").replaceChildren();
   $("translation-stats").hidden = true;
-  $("translation-delivery").textContent = "";
-  $("translation-delivery").hidden = true;
+  if ($("translation-delivery")) {
+    $("translation-delivery").textContent = "";
+    $("translation-delivery").hidden = true;
+  }
   $("translate-action").textContent = isFrench ? "Télécharger" : "Download";
   $("translate-action").href = "/pricing.html";
   $("translate-action").setAttribute("aria-disabled", "false");
@@ -1592,4 +1606,24 @@ document.addEventListener("drop", (event) => {
   setDragging(false);
   const file = event.dataTransfer.files[0];
   if (file) process(file);
+});
+
+document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const statusEl = $("source-status");
+    const visualEl = $("source-visual");
+    if (!statusEl) return;
+    btn.disabled = true;
+    btn.setAttribute("aria-pressed", "true");
+    const prevText = statusEl.textContent;
+    const stages = ["Cleaning...", "Compiling...", "Compressing..."];
+    for (const stage of stages) {
+      statusEl.textContent = stage;
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    statusEl.textContent = prevText;
+    if (visualEl) visualEl.hidden = false;
+    btn.disabled = false;
+    btn.setAttribute("aria-pressed", "false");
+  });
 });
