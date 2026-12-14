@@ -224,7 +224,7 @@ function resetForNewFile() {
   $("translate-action").setAttribute("aria-disabled", "false");
   if ($("source-view-language")) $("source-view-language").parentElement.hidden = false;
   if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = false;
-  $("transcription-delivery").hidden = true;
+  if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
   $("source-visual").replaceChildren();
   $("source-visual").classList.remove("diagnostic-flow-frame");
   $("source-visual").style.removeProperty("aspect-ratio");
@@ -699,10 +699,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       el("span", {}, isFrench ? "mots estimés au total" : "estimated total words")),
   ] : []));
   $("translation-stats").hidden = !hasEstimate;
-  $("translation-delivery").textContent = hasEstimate
-    ? `${isFrench ? "Prêt" : "Ready"}: ${deliveryDate(estimatedWords)}`
-    : "";
-  $("translation-delivery").hidden = !hasEstimate;
+  if ($("translation-delivery")) {
+    $("translation-delivery").textContent = hasEstimate
+      ? `${isFrench ? "Prêt" : "Ready"}: ${deliveryDate(estimatedWords)}`
+      : "";
+    $("translation-delivery").hidden = !hasEstimate;
+  }
   $("translate-action").textContent = !targetLanguage
     ? (isFrench ? "Télécharger" : "Download")
     : hasEstimate
@@ -1330,7 +1332,7 @@ function render(result) {
   };
   $("transcribe-format").onchange = updateTranscriptionOffer;
   updateTranscriptionOffer();
-  $("transcription-delivery").textContent = `Delivery: ${deliveryDate(words)}`;
+  if ($("transcription-delivery")) $("transcription-delivery").textContent = `Delivery: ${deliveryDate(words)}`;
   const rawSourceCode = documentInfo.source_language_code || Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === language.toLowerCase())?.[1] || language;
   const sourceCode = ({ french: "fr", english: "en", chinese: "zh", "chinese (simplified)": "zh" })[String(rawSourceCode).toLowerCase()] || String(rawSourceCode).split("-")[0].toLowerCase();
   const defaultTarget = sourceCode === "en" ? "French" : "English";
@@ -1460,7 +1462,7 @@ function render(result) {
   $("translation-format").onchange = updateTranslationOffer;
   $("translate-action").hidden = false;
   $("translate-action").setAttribute("aria-disabled", "false");
-  $("translation-delivery").hidden = false;
+  if ($("translation-delivery")) $("translation-delivery").hidden = false;
   updateTranslationOffer();
 
   if (!pendingOperation) {
