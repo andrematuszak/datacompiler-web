@@ -622,7 +622,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       ? (isFrench ? "Document imprimé détecté" : "Printed document detected")
       : (isFrench ? "Type de document incertain" : "Document type uncertain"));
   const sourceLanguage = languageLabel(documentInfo.source_language) || (isFrench ? "Langue inconnue" : "Language pending");
-  $("source-status").textContent = `${classificationLabel} · ${sourceLanguage}`;
+  if ($("source-status")) $("source-status").textContent = `${sourceLanguage || "Detected"}`;
   $("source-status").hidden = false;
   $("source-status").className = "result-heading warn";
   const reviewNotice = diagnosticReviewNotice(documentInfo, isFrench);
@@ -630,7 +630,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     ? "Transcription automatique, à vérifier."
     : "Automatic transcription — please verify.";
   $("transcription-warning").textContent = [reviewNotice, transcriptionNotice].filter(Boolean).join(" ");
-  $("transcription-warning").hidden = classification !== "handwritten";
+  $("transcription-warning").hidden = true;
   if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
   if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
   $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
@@ -1636,7 +1636,7 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
       gtBar.hidden = false;
       const detected = $("gt-detected-lang");
       if (detected) {
-        const langText = (statusEl.textContent || "").split("·")[1]?.trim() || "Polish";
+        const langText = (statusEl.textContent || "").trim() || "Polish";
         detected.textContent = `Detect Language (${langText})`;
       }
       const targetsEl = $("gt-target-langs");
