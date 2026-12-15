@@ -633,11 +633,18 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   $("transcription-warning").hidden = true;
   if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
   if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
-  $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
   const compiledArtifact = documentInfo.compiled_artifact || "compiled.pdf";
-  $("transcribe-action").href = `${CONFIG.DIAGNOSTIC_API_BASE}/v1/diagnostics/${encodeURIComponent(jobId)}/${encodeURIComponent(compiledArtifact)}`;
-  $("transcribe-action").setAttribute("download", compiledArtifact);
-  $("transcribe-action").hidden = false;
+  const downloadHref = `${CONFIG.DIAGNOSTIC_API_BASE}/v1/diagnostics/${encodeURIComponent(jobId)}/${encodeURIComponent(compiledArtifact)}`;
+  if ($("transcribe-action")) {
+    $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
+    $("transcribe-action").href = downloadHref;
+    $("transcribe-action").setAttribute("download", compiledArtifact);
+    $("transcribe-action").hidden = false;
+  }
+  if ($("gt-download")) {
+    $("gt-download").href = downloadHref;
+    $("gt-download").setAttribute("download", compiledArtifact);
+  }
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
   const displayBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
@@ -653,6 +660,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   }
   $("stats").replaceChildren(...leftStats);
   $("stats").hidden = false;
+  if ($("source-panel")) $("source-panel").hidden = false;
   if ($("gt-empty-bar")) $("gt-empty-bar").hidden = true;
   if ($("source-visual")) $("source-visual").hidden = false;
   $("work").classList.add("single-document-preview");
