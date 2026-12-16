@@ -11,7 +11,8 @@ function formatBytes(bytes) {
   const units = ["B", "KB", "MB", "GB"];
   const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   const val = bytes / (1024 ** idx);
-  return `${idx === 0 ? Math.round(val) : val.toFixed(1)} ${units[idx]}`;
+  const rounded = idx === 0 || (idx === 1 && val >= 1) ? Math.round(val) : Number(val.toFixed(1));
+  return `${rounded} ${units[idx]}`;
 }
 const RATE = { transcribe: 0.02, translate: 0.05 };
 const DIFFICULTY = { fiscal: 1.0, legal: 1.3, handwriting: 1.6, other: 1.0 };
