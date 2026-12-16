@@ -551,5 +551,8 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 
 .gt-select {
   border-color: #dadce0;
-  color: #5f6368;
+  color: #3c4043;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
 }
