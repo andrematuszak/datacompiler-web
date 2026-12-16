@@ -514,3 +514,9 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 #source-status {
   display: none;
 }
+
+.gt-shell .drop {
+  position: relative;
+  z-index: 1;
+  min-height: 420px;
+}
