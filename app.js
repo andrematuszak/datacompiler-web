@@ -1632,11 +1632,6 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
     const statusEl = $("source-status");
     const visualEl = $("source-visual");
     if (!statusEl) return;
-    const compiledStatsEl = $("gt-compiled-stats");
-    if (compiledStatsEl && compiledStatsEl.dataset.pendingText) {
-      compiledStatsEl.textContent = compiledStatsEl.dataset.pendingText;
-      compiledStatsEl.hidden = false;
-    }
     btn.disabled = true;
     btn.setAttribute("aria-pressed", "true");
     const prevText = statusEl.textContent;
