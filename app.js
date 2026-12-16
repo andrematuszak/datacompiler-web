@@ -1632,10 +1632,10 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
     const statusEl = $("source-status");
     const visualEl = $("source-visual");
     if (!statusEl) return;
-    const gtCompiledStats = $("gt-compiled-stats");
-    if (gtCompiledStats && gtCompiledStats.dataset.pendingText) {
-      gtCompiledStats.textContent = gtCompiledStats.dataset.pendingText;
-      gtCompiledStats.hidden = false;
+    const compiledStatsEl = $("gt-compiled-stats");
+    if (compiledStatsEl && compiledStatsEl.dataset.pendingText) {
+      compiledStatsEl.textContent = compiledStatsEl.dataset.pendingText;
+      compiledStatsEl.hidden = false;
     }
     btn.disabled = true;
     btn.setAttribute("aria-pressed", "true");
@@ -1657,10 +1657,10 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
         gtDownload.setAttribute("download", transcribeAction.getAttribute("download") || "compiled.pdf");
       }
     }
-    const gtCompiledStats = $("gt-compiled-stats");
-    if (gtCompiledStats && gtCompiledStats.dataset.pendingText) {
-      gtCompiledStats.textContent = gtCompiledStats.dataset.pendingText;
-      gtCompiledStats.hidden = false;
+    const compiledStatsEl = $("gt-compiled-stats");
+    if (compiledStatsEl && compiledStatsEl.dataset.pendingText) {
+      compiledStatsEl.textContent = compiledStatsEl.dataset.pendingText;
+      compiledStatsEl.hidden = false;
     }
     btn.disabled = true;
     btn.setAttribute("aria-pressed", "true");
