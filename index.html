@@ -33,7 +33,7 @@
     <div class="gt-shell">
       <section id="upload-panel" class="upload-panel" aria-label="Upload a document">
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop a PDF">
-          <strong>Drop a file</strong><span>or click to upload</span><span>or paste from clipboard</span><small hidden>PDF, JPG or PNG</small>
+          <strong>Drop a file</strong><span>or click to upload</span><span id="drop-paste-hint">or paste from clipboard</span><small hidden>PDF, JPG or PNG</small>
           <div class="analyze-bar" id="analyze-bar" hidden><i></i></div>
           <input id="file" type="file" hidden>
         </div>
@@ -50,11 +50,9 @@
               <option value="fr">French</option>
               <option value="de">German</option>
             </select>
-            <div class="stats gt-meta" id="stats"></div>
           </div>
-          <button class="action-button" type="button" data-tool="compile" aria-pressed="false">Compile</button>
+          <div></div>
           <div class="gt-top-right">
-            <div class="stats gt-meta" id="gt-compiled-stats" hidden></div>
             <select id="gt-target-lang" class="gt-select" aria-label="Target language">
               <option value="pl">Polish</option>
               <option value="en">English</option>
@@ -69,16 +67,17 @@
           <label class="gt-toggle">
             <input id="gt-show-original" type="checkbox" hidden>
             <span class="gt-switch" aria-hidden="true"></span>
-            <span>Show original</span>
+            <span id="gt-show-original-label">Show original</span>
           </label>
           <div class="gt-icon-actions">
             <button id="gt-copy" class="gt-icon-btn" type="button" title="Copy text" aria-label="Copy text">⧉</button>
-            <a id="gt-download" class="gt-icon-btn" href="#" download title="Download" aria-label="Download">
+            <a id="gt-download" class="gt-icon-btn gt-download-link" href="#" download title="Download document" aria-label="Download document">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
+              <span id="gt-download-label">Download document</span>
             </a>
             <button id="gt-close" class="gt-icon-btn" type="button" title="Close" aria-label="Close">✕</button>
           </div>

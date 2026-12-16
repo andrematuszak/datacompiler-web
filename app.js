@@ -139,6 +139,7 @@ function showProcessing(message = "") {
   note.textContent = message;
   note.hidden = !message;                 // only the large-file notice ever shows here
   drop.querySelector("small").hidden = true;
+  if ($("drop-paste-hint")) $("drop-paste-hint").hidden = true;
   $("analyze-bar").hidden = false;
 }
 
@@ -657,18 +658,52 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   }
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
-  const parts = [];
-  if (uploadedBytes > 0) parts.push(formatBytes(uploadedBytes));
-  if (wordCount > 0) parts.push(`${wordCount}w`);
-  $("stats").textContent = parts.join(" · ");
-  $("stats").hidden = false;
-  if ($("gt-compiled-stats")) {
-    const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
-    const compiledParts = [];
-    if (compiledBytes > 0) compiledParts.push(formatBytes(compiledBytes));
-    if (wordCount > 0) compiledParts.push(`${wordCount}w`);
-    $("gt-compiled-stats").dataset.pendingText = compiledParts.join(" · ");
-    $("gt-compiled-stats").hidden = true;
+  const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
+  window.__dcParsedText = documentInfo.parsed_text || "";
+  window.__dcOriginalUrl = artifactUrl(api, diagnostic.preview?.original_png_url) || "";
+  window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.translated_image_url) || window.__dcOriginalUrl;
+
+  const showOrigLabel = $("gt-show-original-label");
+  if (showOrigLabel) {
+    const origParts = [];
+    if (uploadedBytes > 0) origParts.push(formatBytes(uploadedBytes));
+    if (documentInfo.mode === "native" && wordCount > 0) origParts.push(`${wordCount}w`);
+    showOrigLabel.textContent = origParts.length ? `Show original (${origParts.join(" · ")})` : "Show original";
+  }
+
+  const dlLabel = $("gt-download-label");
+  if (dlLabel) {
+    const dlParts = [];
+    if (compiledBytes > 0) dlParts.push(formatBytes(compiledBytes));
+    if (wordCount > 0) dlParts.push(`${wordCount}w`);
+    dlLabel.textContent = dlParts.length ? `Download document (${dlParts.join(" ")})` : "Download document";
+  }
+
+  const gtSourceLang = $("gt-source-lang");
+  if (gtSourceLang) {
+    const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
+    const allLangs = [
+      ["auto", "Detect Language"],
+      ["pl", "Polish"],
+      ["en", "English"],
+      ["fr", "French"],
+      ["de", "German"],
+    ];
+    gtSourceLang.replaceChildren(
+      ...allLangs
+        .filter(([code]) => code === "auto" || code !== detectedCode)
+        .map(([code, label]) => {
+          const opt = document.createElement("option");
+          opt.value = code;
+          opt.textContent = label;
+          return opt;
+        })
+    );
+    gtSourceLang.value = "auto";
+  }
+
+  if ($("stats")) {
+    $("stats").hidden = true;
   }
   if ($("source-panel")) $("source-panel").hidden = false;
   if ($("gt-empty-bar")) $("gt-empty-bar").hidden = true;
@@ -1674,16 +1709,36 @@ const gtShowOriginal = $("gt-show-original");
 if (gtShowOriginal) {
   gtShowOriginal.addEventListener("change", () => {
     const label = gtShowOriginal.closest("label");
-    const textSpan = label ? label.querySelector("span:last-child") : null;
     const active = gtShowOriginal.checked;
     if (label) label.classList.toggle("is-active", active);
-    if (textSpan) textSpan.textContent = active ? "Hide original" : "Show original";
-    const work = $("work");
-    const translationPanel = $("translation-panel");
-    if (work) work.classList.toggle("gt-compare-grid", active);
-    if (translationPanel) translationPanel.hidden = !active;
-    if (active && $("translation-visual") && $("source-visual") && $("translation-visual").children.length === 0) {
-      $("translation-visual").innerHTML = $("source-visual").innerHTML;
+    if ($("translation-panel")) $("translation-panel").hidden = true;
+    const sourceVisual = $("source-visual");
+    if (!sourceVisual) return;
+    if (active) {
+      if (!sourceVisual.dataset.singleHtml) {
+        sourceVisual.dataset.singleHtml = sourceVisual.innerHTML;
+      }
+      sourceVisual.classList.add("gt-compare-grid");
+      const origUrl = window.__dcOriginalUrl || (sourceVisual.querySelector("img") && sourceVisual.querySelector("img").src) || "";
+      const rightHtml = sourceVisual.dataset.singleHtml;
+      sourceVisual.innerHTML = "";
+      const leftPane = document.createElement("div");
+      leftPane.className = "gt-compare-pane";
+      if (origUrl) {
+        const img = document.createElement("img");
+        img.src = origUrl;
+        img.alt = "Original document";
+        leftPane.appendChild(img);
+      }
+      const rightPane = document.createElement("div");
+      rightPane.className = "gt-compare-pane";
+      rightPane.innerHTML = rightHtml;
+      sourceVisual.append(leftPane, rightPane);
+    } else {
+      sourceVisual.classList.remove("gt-compare-grid");
+      if (sourceVisual.dataset.singleHtml) {
+        sourceVisual.innerHTML = sourceVisual.dataset.singleHtml;
+      }
     }
   });
 }
@@ -1691,7 +1746,7 @@ if (gtShowOriginal) {
 const gtCopy = $("gt-copy");
 if (gtCopy) {
   gtCopy.addEventListener("click", async () => {
-    const text = ($("source-status") && $("source-status").textContent) || "";
+    const text = window.__dcParsedText || ($("source-status") && $("source-status").textContent) || "";
     if (navigator.clipboard && text) {
       await navigator.clipboard.writeText(text);
     }
@@ -1701,10 +1756,32 @@ if (gtCopy) {
 const gtClose = $("gt-close");
 if (gtClose) {
   gtClose.addEventListener("click", () => {
+    processingGeneration += 1;
     if ($("work")) $("work").hidden = true;
     if ($("upload-panel")) $("upload-panel").hidden = false;
-    if ($("gt-empty-bar")) $("gt-empty-bar").hidden = false;
-    if ($("gt-bar")) $("gt-bar").hidden = true;
+    const drop = $("drop");
+    if (drop) {
+      drop.classList.remove("processing-drop");
+      const strong = drop.querySelector("strong");
+      if (strong) strong.textContent = "Drop a file";
+      const span = drop.querySelector("span");
+      if (span) {
+        span.textContent = "or click to upload";
+        span.hidden = false;
+      }
+    }
+    if ($("drop-paste-hint")) $("drop-paste-hint").hidden = false;
+    if ($("analyze-bar")) $("analyze-bar").hidden = true;
+    if ($("gt-show-original")) {
+      $("gt-show-original").checked = false;
+      const lbl = $("gt-show-original").closest("label");
+      if (lbl) lbl.classList.remove("is-active");
+    }
+    const sv = $("source-visual");
+    if (sv) {
+      sv.classList.remove("gt-compare-grid");
+      delete sv.dataset.singleHtml;
+    }
     if ($("file")) $("file").value = "";
   });
 }

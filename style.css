@@ -520,3 +520,31 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
   z-index: 1;
   min-height: 420px;
 }
+
+/* Keep Show original label gray even when active */
+.gt-toggle.is-active {
+  color: #3c4043;
+  font-weight: 400;
+}
+.gt-download-link {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+#source-visual.gt-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+#source-visual.gt-compare-grid .gt-compare-pane {
+  width: 100%;
+  min-width: 0;
+}
+#source-visual.gt-compare-grid .gt-compare-pane img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
