@@ -742,8 +742,8 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   showComparisonView(comparisonView, false);
   $("translation-visual").classList.toggle("show-original", Boolean(targetLanguage) && comparisonView === "original");
   $("work").classList.add("single-document-preview");
-  $("source-panel").hidden = true;
-  $("translation-panel").hidden = false;
+  $("source-panel").hidden = false;
+  $("translation-panel").hidden = true;
   $("upload-panel").hidden = true;
   $("work").hidden = false;
 }
