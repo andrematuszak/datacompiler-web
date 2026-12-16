@@ -646,20 +646,20 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     $("gt-download").setAttribute("download", compiledArtifact);
   }
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
-  const displayBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
-  const leftStats = [];
-  if (displayBytes > 0) {
-    leftStats.push(sizeReductionMetric(displayBytes, isFrench ? "Taille du fichier" : "File size"));
-  }
-  if (wordCount > 0) {
-    const wordEl = document.createElement("span");
-    wordEl.className = "stat-pill";
-    wordEl.textContent = `${wordCount} ${isFrench ? "mots" : "words"}`;
-    leftStats.push(wordEl);
-  }
-  $("stats").replaceChildren(...leftStats);
+  const parts = [];
+  if (uploadedBytes > 0) parts.push(formatBytes(uploadedBytes));
+  if (wordCount > 0) parts.push(`${wordCount}w`);
+  $("stats").textContent = parts.join(" · ");
   $("stats").hidden = false;
+  if ($("gt-compiled-stats")) {
+    const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
+    const compiledParts = [];
+    if (compiledBytes > 0) compiledParts.push(formatBytes(compiledBytes));
+    if (wordCount > 0) compiledParts.push(`${wordCount}w`);
+    $("gt-compiled-stats").dataset.pendingText = compiledParts.join(" · ");
+    $("gt-compiled-stats").hidden = true;
+  }
   if ($("source-panel")) $("source-panel").hidden = false;
   if ($("gt-empty-bar")) $("gt-empty-bar").hidden = true;
   if ($("source-visual")) $("source-visual").hidden = false;
@@ -1630,6 +1630,11 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
     const statusEl = $("source-status");
     const visualEl = $("source-visual");
     if (!statusEl) return;
+    const gtCompiledStats = $("gt-compiled-stats");
+    if (gtCompiledStats && gtCompiledStats.dataset.pendingText) {
+      gtCompiledStats.textContent = gtCompiledStats.dataset.pendingText;
+      gtCompiledStats.hidden = false;
+    }
     btn.disabled = true;
     btn.setAttribute("aria-pressed", "true");
     const prevText = statusEl.textContent;
@@ -1650,6 +1655,11 @@ document.querySelectorAll('[data-tool="compile"]').forEach((btn) => {
         gtDownload.setAttribute("download", transcribeAction.getAttribute("download") || "compiled.pdf");
       }
     }
+    const gtCompiledStats = $("gt-compiled-stats");
+    if (gtCompiledStats && gtCompiledStats.dataset.pendingText) {
+      gtCompiledStats.textContent = gtCompiledStats.dataset.pendingText;
+      gtCompiledStats.hidden = false;
+    }
     btn.disabled = true;
     btn.setAttribute("aria-pressed", "true");
   });
@@ -1667,6 +1677,9 @@ if (gtShowOriginal) {
     const translationPanel = $("translation-panel");
     if (work) work.classList.toggle("gt-compare-grid", active);
     if (translationPanel) translationPanel.hidden = !active;
+    if (active && $("translation-visual") && $("source-visual") && $("translation-visual").children.length === 0) {
+      $("translation-visual").innerHTML = $("source-visual").innerHTML;
+    }
   });
 }
 
