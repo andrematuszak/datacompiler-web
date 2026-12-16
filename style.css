@@ -548,3 +548,8 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
   height: auto;
   display: block;
 }
+
+.gt-select {
+  border-color: #dadce0;
+  color: #5f6368;
+}
