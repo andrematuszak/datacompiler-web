@@ -223,7 +223,9 @@ function resetForNewFile() {
   $("upload-panel").hidden = false;           // the drop zone shows "Analyzing…" while Core works
   $("error").hidden = true;
   for (const id of ["source-status", "translation-status", "stats", "translation-stats", "transcription-warning"]) {
-    $(id).textContent = ""; $(id).replaceChildren(); $(id).hidden = true;
+    if ($(id)) {
+      $(id).textContent = ""; $(id).replaceChildren(); $(id).hidden = true;
+    }
   }
   $("preview-compare").hidden = true;
   comparisonResult = null;
