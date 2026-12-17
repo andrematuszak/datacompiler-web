@@ -663,6 +663,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   window.__dcParsedText = documentInfo.parsed_text || "";
+  window.__dcWordBoxes = Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : [];
   window.__dcOriginalUrl = artifactUrl(api, diagnostic.preview?.original_png_url) || "";
   window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.translated_image_url) || window.__dcOriginalUrl;
 
@@ -1788,3 +1789,81 @@ if (gtClose) {
     if ($("file")) $("file").value = "";
   });
 }
+
+document.addEventListener("paste", (event) => {
+  const uploadPanel = $("upload-panel");
+  if (!uploadPanel || uploadPanel.hidden) return;
+  const dt = event.clipboardData;
+  if (!dt) return;
+  let file = dt.files && dt.files[0];
+  if (!file && dt.items) {
+    for (const item of dt.items) {
+      if (item.kind === "file") {
+        file = item.getAsFile();
+        if (file) break;
+      }
+    }
+  }
+  if (file) {
+    event.preventDefault();
+    process(file);
+  }
+});
+
+(function initWordReticle() {
+  const visual = $("source-visual");
+  if (!visual) return;
+  let reticle = null;
+  function ensureReticle() {
+    if (reticle && reticle.parentElement === visual) return reticle;
+    reticle = document.createElement("div");
+    reticle.className = "gt-reticle";
+    reticle.hidden = true;
+    reticle.innerHTML = `
+      <span class="gt-reticle-corner gt-reticle-tl"></span>
+      <span class="gt-reticle-corner gt-reticle-tr"></span>
+      <span class="gt-reticle-corner gt-reticle-bl"></span>
+      <span class="gt-reticle-corner gt-reticle-br"></span>
+      <span class="gt-reticle-label"></span>
+    `;
+    visual.appendChild(reticle);
+    return reticle;
+  }
+  visual.addEventListener("mousemove", (event) => {
+    const boxes = window.__dcWordBoxes;
+    if (!Array.isArray(boxes) || boxes.length === 0) return;
+    const img = visual.querySelector("img");
+    if (!img) return;
+    const imgRect = img.getBoundingClientRect();
+    const visRect = visual.getBoundingClientRect();
+    if (imgRect.width <= 0 || imgRect.height <= 0) return;
+    const nx = (event.clientX - imgRect.left) / imgRect.width;
+    const ny = (event.clientY - imgRect.top) / imgRect.height;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) {
+      if (reticle) reticle.hidden = true;
+      return;
+    }
+    const pad = 0.008;
+    const hit = boxes.find(
+      (b) => nx >= b.x - pad && nx <= b.x + b.width + pad && ny >= b.y - pad && ny <= b.y + b.height + pad
+    );
+    const r = ensureReticle();
+    if (!hit) {
+      r.hidden = true;
+      return;
+    }
+    r.style.left = `${imgRect.left - visRect.left + hit.x * imgRect.width}px`;
+    r.style.top = `${imgRect.top - visRect.top + hit.y * imgRect.height}px`;
+    r.style.width = `${Math.max(8, hit.width * imgRect.width)}px`;
+    r.style.height = `${Math.max(8, hit.height * imgRect.height)}px`;
+    const lbl = r.querySelector(".gt-reticle-label");
+    if (lbl) {
+      lbl.textContent = hit.text || "";
+      lbl.hidden = !hit.text;
+    }
+    r.hidden = false;
+  });
+  visual.addEventListener("mouseleave", () => {
+    if (reticle) reticle.hidden = true;
+  });
+})();
