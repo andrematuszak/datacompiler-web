@@ -664,24 +664,43 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   window.__dcParsedText = documentInfo.parsed_text || "";
   window.__dcWordBoxes = Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : [];
+  window.__dcUncertainPassages = Array.isArray(documentInfo.uncertain_passages) ? documentInfo.uncertain_passages : [];
   window.__dcOriginalUrl = artifactUrl(api, diagnostic.preview?.original_png_url) || "";
   window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.translated_image_url) || window.__dcOriginalUrl;
 
   const showOrigLabel = $("gt-show-original-label");
   if (showOrigLabel) {
-    const origParts = [];
-    if (uploadedBytes > 0) origParts.push(formatBytes(uploadedBytes));
-    if (documentInfo.mode === "native" && wordCount > 0) origParts.push(`${wordCount}w`);
-    showOrigLabel.textContent = origParts.length ? `Show original (${origParts.join(" · ")})` : "Show original";
+    showOrigLabel.textContent = "Show original";
   }
 
-  const dlLabel = $("gt-download-label");
-  if (dlLabel) {
-    const dlParts = [];
-    if (compiledBytes > 0) dlParts.push(formatBytes(compiledBytes));
-    if (wordCount > 0) dlParts.push(`${wordCount}w`);
-    dlLabel.textContent = dlParts.length ? `Download document (${dlParts.join(" ")})` : "Download document";
+  const summaryEl = $("gt-summary");
+  if (summaryEl) {
+    const summaryParts = [];
+    const hasSignificantReduction =
+      uploadedBytes > 0 && compiledBytes > 0 && (uploadedBytes - compiledBytes) / uploadedBytes > 0.2;
+    if (hasSignificantReduction) {
+      summaryParts.push(`${formatBytes(uploadedBytes)} → ${formatBytes(compiledBytes)}`);
+    }
+    if (wordCount > 0) {
+      summaryParts.push(`${wordCount} words`);
+    }
+    if (documentInfo.cleaned) {
+      summaryParts.push("Cleaned");
+    }
+    if (documentInfo.straightened) {
+      summaryParts.push("Straightened");
+    }
+    const uncertainCount = Number.isFinite(documentInfo.uncertain_count)
+      ? documentInfo.uncertain_count
+      : window.__dcUncertainPassages.length;
+    if (uncertainCount > 0) {
+      summaryParts.push(`${uncertainCount} uncertain passage${uncertainCount > 1 ? "s" : ""}`);
+    }
+    summaryEl.textContent = summaryParts.join(" · ");
   }
+  setTimeout(() => {
+    if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
+  }, 50);
 
   const gtSourceLang = $("gt-source-lang");
   if (gtSourceLang) {
@@ -1810,60 +1829,44 @@ document.addEventListener("paste", (event) => {
   }
 });
 
-(function initWordReticle() {
+window.renderUncertainReticles = function renderUncertainReticles() {
   const visual = $("source-visual");
   if (!visual) return;
-  let reticle = null;
-  function ensureReticle() {
-    if (reticle && reticle.parentElement === visual) return reticle;
-    reticle = document.createElement("div");
-    reticle.className = "gt-reticle";
-    reticle.hidden = true;
-    reticle.innerHTML = `
-      <span class="gt-reticle-corner gt-reticle-tl"></span>
-      <span class="gt-reticle-corner gt-reticle-tr"></span>
-      <span class="gt-reticle-corner gt-reticle-bl"></span>
-      <span class="gt-reticle-corner gt-reticle-br"></span>
-      <span class="gt-reticle-label"></span>
-    `;
-    visual.appendChild(reticle);
-    return reticle;
-  }
-  visual.addEventListener("mousemove", (event) => {
-    const boxes = window.__dcWordBoxes;
-    if (!Array.isArray(boxes) || boxes.length === 0) return;
-    const img = visual.querySelector("img");
-    if (!img) return;
+  visual.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
+  const passages = window.__dcUncertainPassages;
+  if (!Array.isArray(passages) || passages.length === 0) return;
+  const img = visual.querySelector("img");
+  if (!img) return;
+  const place = () => {
+    visual.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
     const imgRect = img.getBoundingClientRect();
     const visRect = visual.getBoundingClientRect();
     if (imgRect.width <= 0 || imgRect.height <= 0) return;
-    const nx = (event.clientX - imgRect.left) / imgRect.width;
-    const ny = (event.clientY - imgRect.top) / imgRect.height;
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) {
-      if (reticle) reticle.hidden = true;
-      return;
+    for (const p of passages) {
+      const r = document.createElement("div");
+      r.className = "gt-reticle";
+      r.style.left = `${imgRect.left - visRect.left + p.x * imgRect.width}px`;
+      r.style.top = `${imgRect.top - visRect.top + p.y * imgRect.height}px`;
+      r.style.width = `${Math.max(10, p.width * imgRect.width)}px`;
+      r.style.height = `${Math.max(10, p.height * imgRect.height)}px`;
+      const noteText = p.reason ? `${p.text ? `"${p.text}" — ` : ""}${p.reason}` : (p.text || "Uncertain passage");
+      r.innerHTML = `
+        <span class="gt-reticle-corner gt-reticle-tl"></span>
+        <span class="gt-reticle-corner gt-reticle-tr"></span>
+        <span class="gt-reticle-corner gt-reticle-bl"></span>
+        <span class="gt-reticle-corner gt-reticle-br"></span>
+        <div class="gt-sticky-note"></div>
+      `;
+      r.querySelector(".gt-sticky-note").textContent = noteText;
+      visual.appendChild(r);
     }
-    const pad = 0.008;
-    const hit = boxes.find(
-      (b) => nx >= b.x - pad && nx <= b.x + b.width + pad && ny >= b.y - pad && ny <= b.y + b.height + pad
-    );
-    const r = ensureReticle();
-    if (!hit) {
-      r.hidden = true;
-      return;
-    }
-    r.style.left = `${imgRect.left - visRect.left + hit.x * imgRect.width}px`;
-    r.style.top = `${imgRect.top - visRect.top + hit.y * imgRect.height}px`;
-    r.style.width = `${Math.max(8, hit.width * imgRect.width)}px`;
-    r.style.height = `${Math.max(8, hit.height * imgRect.height)}px`;
-    const lbl = r.querySelector(".gt-reticle-label");
-    if (lbl) {
-      lbl.textContent = hit.text || "";
-      lbl.hidden = !hit.text;
-    }
-    r.hidden = false;
-  });
-  visual.addEventListener("mouseleave", () => {
-    if (reticle) reticle.hidden = true;
-  });
-})();
+  };
+  if (img.complete) {
+    place();
+  } else {
+    img.addEventListener("load", place, { once: true });
+  }
+};
+window.addEventListener("resize", () => {
+  if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
+});
