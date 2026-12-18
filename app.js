@@ -663,10 +663,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   window.__dcParsedText = documentInfo.parsed_text || "";
-  window.__dcWordBoxes = Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : [];
+  window.__dcWordBoxes = Array.isArray(diagnostic.preview?.word_boxes)
+    ? diagnostic.preview.word_boxes
+    : (Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : []);
   window.__dcUncertainPassages = Array.isArray(documentInfo.uncertain_passages) ? documentInfo.uncertain_passages : [];
   window.__dcOriginalUrl = artifactUrl(api, diagnostic.preview?.original_png_url) || "";
-  window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.translated_image_url) || window.__dcOriginalUrl;
+  window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.enhanced_png_url) || window.__dcOriginalUrl;
 
   const showOrigLabel = $("gt-show-original-label");
   if (showOrigLabel) {
@@ -722,11 +724,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     const sourceVisual = $("source-visual");
     sourceVisual.classList.add("diagnostic-flow-frame");
     sourceVisual.style.aspectRatio = `${original.width || 900} / ${original.height || 1273}`;
-    if (sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== original.url) {
+    const enhancedUrl = window.__dcCompiledUrl || original.url;
+    if (sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== enhancedUrl) {
       sourceVisual.replaceChildren(el("img", {
         className: "scan-base",
-        src: original.url,
-        alt: isFrench ? "Image originale du document" : "Original document image",
+        src: enhancedUrl,
+        alt: isFrench ? "Document ré-encré" : "Re-inked document",
       }));
     }
   }
@@ -1745,6 +1748,7 @@ if (gtShowOriginal) {
         sourceVisual.innerHTML = sourceVisual.dataset.singleHtml;
       }
     }
+    if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
   });
 }
 
