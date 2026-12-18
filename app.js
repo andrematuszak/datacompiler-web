@@ -706,7 +706,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   if (gtSourceLang) {
     const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
     const allLangs = [
-      ["auto", "Detect Language"],
+      ["auto", "Detected Language"],
       ["pl", "Polish"],
       ["en", "English"],
       ["fr", "French"],
