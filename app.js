@@ -702,27 +702,9 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
   }, 50);
 
-  const gtSourceLang = $("gt-source-lang");
-  if (gtSourceLang) {
-    const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
-    const allLangs = [
-      ["auto", "Detected Language"],
-      ["pl", "Polish"],
-      ["en", "English"],
-      ["fr", "French"],
-      ["de", "German"],
-    ];
-    gtSourceLang.replaceChildren(
-      ...allLangs
-        .filter(([code]) => code === "auto" || code !== detectedCode)
-        .map(([code, label]) => {
-          const opt = document.createElement("option");
-          opt.value = code;
-          opt.textContent = label;
-          return opt;
-        })
-    );
-    gtSourceLang.value = "auto";
+  const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
+  if (typeof window.setupGtLanguagePickers === "function") {
+    window.setupGtLanguagePickers(detectedCode);
   }
 
   if ($("stats")) {
@@ -1870,3 +1852,103 @@ window.renderUncertainReticles = function renderUncertainReticles() {
 window.addEventListener("resize", () => {
   if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
 });
+
+const TOP_30_LANGUAGES = [
+  ["ar", "Arabic"],
+  ["bn", "Bengali"],
+  ["zh", "Chinese (Simplified)"],
+  ["zh-tw", "Chinese (Traditional)"],
+  ["cs", "Czech"],
+  ["da", "Danish"],
+  ["nl", "Dutch"],
+  ["en", "English"],
+  ["fi", "Finnish"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["el", "Greek"],
+  ["he", "Hebrew"],
+  ["hi", "Hindi"],
+  ["hu", "Hungarian"],
+  ["id", "Indonesian"],
+  ["it", "Italian"],
+  ["ja", "Japanese"],
+  ["ko", "Korean"],
+  ["ms", "Malay"],
+  ["no", "Norwegian"],
+  ["pl", "Polish"],
+  ["pt", "Portuguese"],
+  ["ro", "Romanian"],
+  ["ru", "Russian"],
+  ["es", "Spanish"],
+  ["sv", "Swedish"],
+  ["th", "Thai"],
+  ["tr", "Turkish"],
+  ["uk", "Ukrainian"],
+];
+
+function bindLanguagePicker(pickerId, items, initialCode) {
+  const picker = $(pickerId);
+  if (!picker) return;
+  const btn = picker.querySelector(".gt-lang-btn");
+  const btnText = picker.querySelector(".gt-lang-btn-text");
+  const menu = picker.querySelector(".gt-lang-menu");
+  const search = picker.querySelector(".gt-lang-search");
+  const list = picker.querySelector(".gt-lang-list");
+  if (!btn || !btnText || !menu || !search || !list) return;
+
+  let selectedCode = initialCode || items[0]?.[0] || "";
+  const initialItem = items.find(([c]) => c === selectedCode) || items[0];
+  if (initialItem) btnText.textContent = initialItem[1];
+
+  function renderList(filter) {
+    const q = (filter || "").trim().toLowerCase();
+    const filtered = q ? items.filter(([, name]) => name.toLowerCase().includes(q)) : items;
+    list.replaceChildren(
+      ...filtered.map(([code, name]) => {
+        const li = document.createElement("li");
+        li.className = "gt-lang-option";
+        li.role = "option";
+        li.textContent = name;
+        li.dataset.code = code;
+        li.setAttribute("aria-selected", String(code === selectedCode));
+        li.addEventListener("click", () => {
+          selectedCode = code;
+          btnText.textContent = name;
+          menu.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+        });
+        return li;
+      })
+    );
+  }
+
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const opening = menu.hidden;
+    document.querySelectorAll(".gt-lang-menu").forEach((m) => { m.hidden = true; });
+    document.querySelectorAll(".gt-lang-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+    if (opening) {
+      search.value = "";
+      renderList("");
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      search.focus();
+    }
+  };
+  search.oninput = () => renderList(search.value);
+  search.onclick = (e) => e.stopPropagation();
+}
+
+window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode) {
+  const code = (detectedCode || "").toLowerCase();
+  const sourceItems = [["auto", "Detected Language"], ...TOP_30_LANGUAGES.filter(([c]) => c !== code)];
+  bindLanguagePicker("gt-source-picker", sourceItems, "auto");
+  bindLanguagePicker("gt-target-picker", TOP_30_LANGUAGES, code || "pl");
+};
+
+document.addEventListener("click", () => {
+  document.querySelectorAll(".gt-lang-menu").forEach((m) => { m.hidden = true; });
+  document.querySelectorAll(".gt-lang-btn").forEach((b) => b.setAttribute("aria-expanded", "false"));
+});
+
+window.setupGtLanguagePickers("");

@@ -43,22 +43,29 @@
       <section id="source-panel" class="panel" aria-label="Transcribed document">
         <div class="gt-top-bar">
           <div class="gt-top-left">
-            <select id="gt-source-lang" class="gt-select" aria-label="Source language">
-              <option value="auto">Detected Language</option>
-              <option value="pl">Polish</option>
-              <option value="en">English</option>
-              <option value="fr">French</option>
-              <option value="de">German</option>
-            </select>
+            <div id="gt-source-picker" class="gt-lang-picker" data-default="Detected Language">
+              <button type="button" id="gt-source-lang" class="gt-select gt-lang-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span class="gt-lang-btn-text">Detected Language</span>
+                <span class="gt-lang-caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="gt-lang-menu" hidden>
+                <input type="search" class="gt-lang-search" placeholder="Search language..." aria-label="Search source language">
+                <ul class="gt-lang-list" role="listbox"></ul>
+              </div>
+            </div>
           </div>
           <div></div>
           <div class="gt-top-right">
-            <select id="gt-target-lang" class="gt-select" aria-label="Target language">
-              <option value="pl">Polish</option>
-              <option value="en">English</option>
-              <option value="fr">French</option>
-              <option value="de">German</option>
-            </select>
+            <div id="gt-target-picker" class="gt-lang-picker" data-default="Polish">
+              <button type="button" id="gt-target-lang" class="gt-select gt-lang-btn" aria-haspopup="listbox" aria-expanded="false">
+                <span class="gt-lang-btn-text">Polish</span>
+                <span class="gt-lang-caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="gt-lang-menu" hidden>
+                <input type="search" class="gt-lang-search" placeholder="Search language..." aria-label="Search target language">
+                <ul class="gt-lang-list" role="listbox"></ul>
+              </div>
+            </div>
           </div>
         </div>
         <h2 id="source-status" class="result-heading" hidden></h2>
