@@ -1821,7 +1821,13 @@ window.renderUncertainReticles = function renderUncertainReticles() {
   visual.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
   const passages = window.__dcUncertainPassages;
   if (!Array.isArray(passages) || passages.length === 0) return;
-  const img = visual.querySelector("img");
+  const images = visual.querySelectorAll("img");
+  // In Show original mode the original is the first pane and the re-inked
+  // target is the second. Uncertainty is attached to the recognised/re-inked
+  // text, never to the untouched source raster.
+  const img = visual.classList.contains("gt-compare-grid")
+    ? images[images.length - 1]
+    : images[0];
   if (!img) return;
   const place = () => {
     visual.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
