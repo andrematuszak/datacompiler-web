@@ -580,7 +580,15 @@ function configureProgressiveTargetSelect(jobId, sourceLanguage, sourceLanguageC
 function normalizeDiagnostic(diagnostic, api, targetLanguage) {
   const documentInfo = diagnostic.document || {};
   const preview = diagnostic.preview || {};
-  const translatedUrl = artifactUrl(api, preview.translated_image_url);
+  const targetCode = String(targetLanguage || documentInfo.target_language_code || "").toLowerCase();
+  const apiTranslations = Array.isArray(diagnostic.translations) ? diagnostic.translations : [];
+  const selectedApiTranslation = apiTranslations.find((item) => String(item.language_code || "").toLowerCase() === targetCode) || apiTranslations[apiTranslations.length - 1];
+  const translatedPath = preview.translated_image_url || selectedApiTranslation?.sample_png_url;
+  const translatedUrl = artifactUrl(api, translatedPath);
+  const fastDiagnostic = {
+    ...diagnostic,
+    preview: { ...preview, translated_image_url: translatedPath || null },
+  };
   const language = languageLabel(targetLanguage || documentInfo.target_language || "en");
   const rawEstimatedWords = documentInfo.estimated_word_count;
   const estimatedWords = rawEstimatedWords !== null && rawEstimatedWords !== undefined && rawEstimatedWords !== "" &&
@@ -588,7 +596,7 @@ function normalizeDiagnostic(diagnostic, api, targetLanguage) {
     ? Number(rawEstimatedWords)
     : null;
   const normalized = {
-    fastDiagnostic: diagnostic,
+    fastDiagnostic,
     document: {
       ...documentInfo,
       kind: "handwriting",
@@ -605,16 +613,33 @@ function normalizeDiagnostic(diagnostic, api, targetLanguage) {
       status: "needs_review",
     },
     translation: {
-      status: "needs_review",
-      target_language: language,
-      estimated_word_count: estimatedWords,
+      status: selectedApiTranslation ? "ready" : "needs_review",
+      target_language: targetCode || language,
+      target_language_name: language,
+      estimated_word_count: selectedApiTranslation?.estimated_word_count ?? estimatedWords,
+      word_count_unit: selectedApiTranslation?.word_count_unit || "words",
+      word_count_is_estimated: Boolean(selectedApiTranslation?.word_count_is_estimated || documentInfo.word_count_is_estimated),
       preview: {
         mode: "scan_text_fade",
         target_text_url: translatedUrl,
       },
     },
-    targetPreviews: translatedUrl ? [{ language, url: translatedUrl }] : [],
-    translations: [{ target_language: language, status: "needs_review", estimated_word_count: estimatedWords }],
+    targetPreviews: apiTranslations.map((item) => ({
+      language: item.language || languageLabel(item.language_code),
+      language_code: item.language_code,
+      url: artifactUrl(api, item.sample_png_url),
+    })),
+    translations: apiTranslations.map((item) => ({
+      target_language: item.language_code,
+      target_language_code: item.language_code,
+      target_language_name: item.language || languageLabel(item.language_code),
+      status: "ready",
+      estimated_word_count: item.estimated_word_count,
+      word_count_unit: item.word_count_unit || "words",
+      word_count_is_estimated: Boolean(item.word_count_is_estimated),
+      layout: item.layout,
+      preview: { mode: "scan_text_fade", target_text_url: artifactUrl(api, item.sample_png_url) },
+    })),
   };
   absoluteArtifactUrls(normalized, api);
   return normalized;
@@ -1489,12 +1514,15 @@ function render(result) {
       Number.isFinite(Number(countValue))
       ? Number(countValue)
       : null;
+    const countUnit = selectedTranslation?.word_count_unit || "words";
     const translationReductionValue = selectedTranslation?.reduction_percent !== undefined
       ? selectedTranslation.reduction_percent
       : translation.target_language === selected ? translation.reduction_percent : null;
     const translationReduction = finitePercent(translationReductionValue);
     const translationMetrics = [
-      el("div", { title: count !== null ? "estimated words" : "words" }, el("strong", {}, count !== null ? `~${count}w` : `${words}w`)),
+      el("div", { title: count !== null ? `estimated translated ${countUnit}` : "source words" },
+        el("strong", {}, count !== null ? `~${count}${countUnit === "characters" ? " chars" : "w"}` : `${words}w`),
+        el("span", {}, count !== null ? `translated ${countUnit}` : "source words")),
     ];
     if (uploadedBytes > 0) {
       translationMetrics.push(sizeReductionMetric(translationReduction ?? 0, "File size."));
@@ -1503,7 +1531,7 @@ function render(result) {
     $("translation-stats").hidden = false;
     translationDelivery.textContent = `${isHandwritingDiagnostic
       ? document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Prêt" : "Ready"
-      : "Delivery"}: ${deliveryDate(count ?? words)}`;
+      : "Delivery"}: ${deliveryDate(words)}`;
   };
   let currentLanguage = hasEarlyTargetSelection ? earlySelectedLanguage : language;
   restoreLanguageView = (lang) => {
