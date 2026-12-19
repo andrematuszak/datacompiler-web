@@ -635,7 +635,7 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 }
 .gt-reticle {
   pointer-events: auto;
-  cursor: help;
+  cursor: pointer;
 }
 .gt-sticky-note {
   display: none;
@@ -658,6 +658,36 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .gt-reticle:hover .gt-sticky-note {
   display: block;
 }
+.gt-correction-popover {
+  position: absolute;
+  left: -1px;
+  top: calc(100% + 8px);
+  width: 220px;
+  padding: 10px;
+  display: grid;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid #d5dbe3;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .2);
+  z-index: 50;
+  cursor: default;
+}
+.gt-correction-label { font-size: 11px; color: #64748b; font-weight: 600; }
+.gt-correction-option, .gt-correction-form button {
+  border: 1px solid #dbe2ea;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #172033;
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.gt-correction-option:hover, .gt-correction-form button:hover { background: #eaf2ff; }
+.gt-correction-form { display: flex; gap: 5px; }
+.gt-correction-form input { min-width: 0; width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 5px; }
+.gt-correction-form button { white-space: nowrap; }
+.gt-correction-error { color: #b91c1c; font-size: 11px; }
 
 /* Searchable 30-language dropdown picker */
 .gt-shell {

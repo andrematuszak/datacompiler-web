@@ -667,6 +667,8 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     ? diagnostic.preview.word_boxes
     : (Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : []);
   window.__dcUncertainPassages = Array.isArray(documentInfo.uncertain_passages) ? documentInfo.uncertain_passages : [];
+  window.__dcDiagnosticJobId = diagnostic.job_id || "";
+  window.__dcDiagnosticApi = api;
   window.__dcOriginalUrl = artifactUrl(api, diagnostic.preview?.original_png_url) || "";
   window.__dcCompiledUrl = artifactUrl(api, diagnostic.preview?.enhanced_png_url) || window.__dcOriginalUrl;
 
@@ -1836,7 +1838,12 @@ window.renderUncertainReticles = function renderUncertainReticles() {
     if (imgRect.width <= 0 || imgRect.height <= 0) return;
     for (const p of passages) {
       const r = document.createElement("div");
+      const wordIndex = (window.__dcWordBoxes || []).findIndex((box) =>
+        ["x", "y", "width", "height"].every((key) => Number(box[key]) === Number(p[key])));
       r.className = "gt-reticle";
+      r.tabIndex = 0;
+      r.setAttribute("role", "button");
+      r.setAttribute("aria-label", `Review recognized word ${p.text || ""}`);
       r.style.left = `${imgRect.left - visRect.left + p.x * imgRect.width}px`;
       r.style.top = `${imgRect.top - visRect.top + p.y * imgRect.height}px`;
       r.style.width = `${Math.max(10, p.width * imgRect.width)}px`;
@@ -1849,7 +1856,53 @@ window.renderUncertainReticles = function renderUncertainReticles() {
         <span class="gt-reticle-corner gt-reticle-br"></span>
         <div class="gt-sticky-note"></div>
       `;
-      r.querySelector(".gt-sticky-note").textContent = noteText;
+      const note = r.querySelector(".gt-sticky-note");
+      note.textContent = noteText;
+      const openCorrection = (event) => {
+        event.stopPropagation();
+        visual.querySelectorAll(".gt-correction-popover").forEach((item) => item.remove());
+        const popover = document.createElement("div");
+        popover.className = "gt-correction-popover";
+        popover.addEventListener("click", (inner) => inner.stopPropagation());
+        const suggestions = Array.isArray(p.suggestions) ? p.suggestions : [];
+        if (suggestions.length) {
+          const label = document.createElement("div");
+          label.className = "gt-correction-label";
+          label.textContent = document.documentElement.lang?.startsWith("fr") ? "Suggestions" : "Suggestions";
+          popover.append(label);
+          for (const suggestion of suggestions) {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "gt-correction-option";
+            option.textContent = suggestion;
+            option.addEventListener("click", () => submitWordCorrection(wordIndex, suggestion, popover));
+            popover.append(option);
+          }
+        }
+        const form = document.createElement("form");
+        form.className = "gt-correction-form";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = p.text || "";
+        input.setAttribute("aria-label", document.documentElement.lang?.startsWith("fr") ? "Correction du mot" : "Correct the word");
+        input.autocomplete = "off";
+        const submit = document.createElement("button");
+        submit.type = "submit";
+        submit.textContent = document.documentElement.lang?.startsWith("fr") ? "Corriger" : "Apply";
+        form.append(input, submit);
+        form.addEventListener("submit", (submitEvent) => {
+          submitEvent.preventDefault();
+          submitWordCorrection(wordIndex, input.value, popover);
+        });
+        popover.append(form);
+        r.append(popover);
+        input.focus();
+        input.select();
+      };
+      r.addEventListener("click", openCorrection);
+      r.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCorrection(event); }
+      });
       visual.appendChild(r);
     }
   };
@@ -1859,6 +1912,44 @@ window.renderUncertainReticles = function renderUncertainReticles() {
     img.addEventListener("load", place, { once: true });
   }
 };
+async function submitWordCorrection(wordIndex, replacement, popover) {
+  const isFrench = document.documentElement.lang?.startsWith("fr");
+  if (!Number.isInteger(wordIndex) || wordIndex < 0 || !replacement.trim()) return;
+  const form = new FormData();
+  form.append("word_index", String(wordIndex));
+  form.append("text", replacement.trim());
+  const buttons = popover.querySelectorAll("button");
+  buttons.forEach((button) => { button.disabled = true; });
+  try {
+    const response = await fetch(`${window.__dcDiagnosticApi}/v1/diagnostics/${encodeURIComponent(window.__dcDiagnosticJobId)}/correct-word`, { method: "POST", body: form });
+    if (!response.ok) throw new Error("Correction failed");
+    const result = await response.json();
+    const boxes = window.__dcWordBoxes || [];
+    const oldText = boxes[wordIndex]?.text;
+    boxes[wordIndex] = { ...boxes[wordIndex], text: result.text };
+    window.__dcUncertainPassages = (window.__dcUncertainPassages || []).map((passage) =>
+      ["x", "y", "width", "height"].every((key) => Number(passage[key]) === Number(boxes[wordIndex][key]))
+        ? { ...passage, text: result.text, corrected: true }
+        : passage);
+    const image = $("source-visual")?.querySelector(".scan-base");
+    if (image) {
+      image.src = artifactUrl(window.__dcDiagnosticApi, result.preview_png_url);
+      image.alt = isFrench ? "Document corrigé" : "Corrected document";
+      image.onload = () => window.renderUncertainReticles?.();
+    }
+    if ($("gt-summary")) {
+      const count = Number(($("gt-summary").textContent.match(/(\d+) uncertain passage/) || [])[1]);
+      if (count) $("gt-summary").textContent = $("gt-summary").textContent.replace(`${count} uncertain passage${count > 1 ? "s" : ""}`, `${count} uncertain passage${count > 1 ? "s" : ""}`);
+    }
+    window.dispatchEvent(new CustomEvent("dc-word-corrected", { detail: { wordIndex, oldText, text: result.text } }));
+  } catch (error) {
+    const message = document.createElement("div");
+    message.className = "gt-correction-error";
+    message.textContent = isFrench ? "Correction impossible. Réessayez." : "Could not apply correction. Please try again.";
+    popover.append(message);
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
 window.addEventListener("resize", () => {
   if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
 });
