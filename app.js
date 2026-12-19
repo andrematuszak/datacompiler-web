@@ -24,6 +24,7 @@ const FIRST_PAGE_ONLY_THRESHOLD = 10 * 1024 * 1024;   // keep equal to the API c
 // lists but invites users to contact us when selected. Edit these sets as features ship.
 const AVAILABLE_FORMATS = new Set(FORMATS);
 const AVAILABLE_TARGET_LANGUAGES = new Set(["English", "French", "Chinese (Simplified)"]);
+let TOP_30_LANGUAGES = [];
 const outputFormatNotice = (name) => `${name} isn't available as an output format yet. Contact us for pricing and delivery date.`;
 const targetLanguageNotice = (name) => `${name} isn't available as a target language yet. Contact us for pricing and delivery date.`;
 class NoticeError extends Error {}   // a message meant for the user, shown as is
@@ -224,6 +225,7 @@ function resetForNewFile() {
   syncToolButtons();
   clearPendingState();
   restoreLanguageView = null;
+  window.changeDiagnosticTarget = null;
   const work = $("work");
   work.classList.remove("single-document-preview", "is-reloading");
   work.hidden = true;
@@ -446,7 +448,22 @@ function languageLabel(value) {
   const language = typeof value === "string" ? value.trim() : "";
   const code = language.toLowerCase().split("-")[0];
   return Object.entries(LANGUAGE_CODES).find(([name, languageCode]) =>
-    languageCode === code || name.toLowerCase() === language.toLowerCase())?.[0] || language;
+    languageCode === code || name.toLowerCase() === language.toLowerCase())?.[0] ||
+    (typeof TOP_30_LANGUAGES !== "undefined"
+      ? TOP_30_LANGUAGES.find(([languageCode, name]) => languageCode.toLowerCase() === language.toLowerCase() || name.toLowerCase() === language.toLowerCase())?.[1]
+      : null) || language;
+}
+function languageCode(value) {
+  const language = typeof value === "string" ? value.trim() : "";
+  const code = language.toLowerCase();
+  const known = Object.entries(LANGUAGE_CODES).find(([name, languageCode]) =>
+    name.toLowerCase() === code || languageCode.toLowerCase() === code);
+  if (known) return known[1];
+  if (typeof TOP_30_LANGUAGES !== "undefined") {
+    const top = TOP_30_LANGUAGES.find(([languageCode, name]) => languageCode.toLowerCase() === code || name.toLowerCase() === code);
+    if (top) return top[0];
+  }
+  return code;
 }
 
 function progressiveScanType(documentInfo) {
@@ -576,15 +593,24 @@ function configureProgressiveTargetSelect(jobId, sourceLanguage, sourceLanguageC
   const sourceCode = String(sourceLanguageCode ||
     Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === String(sourceLanguage || "").toLowerCase())?.[1] ||
     sourceLanguage || "").toLowerCase().split("-")[0];
-  const languages = LANGS.filter((language) => LANGUAGE_CODES[language] !== sourceCode);
+  const languages = TOP_30_LANGUAGES.filter(([code]) => code !== sourceCode);
   const select = $("target-language");
   select.replaceChildren(
     el("option", { value: "" }, isFrench ? "Choisir une langue" : "Choose a language"),
-    ...languages.map((language) => el("option", { value: LANGUAGE_CODES[language] || language }, language))
+    ...languages.map(([code, name]) => el("option", { value: code }, name))
   );
   select.value = "";
   select.disabled = false;
   select.parentElement.hidden = false;
+  // Keep the visible language picker and the awaited first target in sync.
+  // This listener is installed before waitForTargetLanguage() starts polling.
+  select.onchange = () => {
+    const selected = select.value;
+    const option = [...select.options].find((item) => item.value === selected);
+    if (selected && typeof window.setupGtLanguagePickers === "function") {
+      window.setupGtLanguagePickers(sourceCode, selected);
+    }
+  };
 }
 
 function normalizeDiagnostic(diagnostic, api, targetLanguage) {
@@ -978,6 +1004,9 @@ async function translateExistingDiagnostic(jobId, api, targetLanguage, signal, g
     const translation = (diagnostic.translations || []).find((item) => String(item.language_code || "").toLowerCase() === targetLanguage);
     if (translation) return diagnostic;
     if (diagnostic.status === "error") throw new Error(diagnostic.message || "Translation failed.");
+    if (diagnostic.status === "done" && diagnostic.translation_status === "unavailable") {
+      throw new Error("Translation is unavailable for this language or the DeepL service is not configured.");
+    }
   }
   throw new Error("Translation timed out.");
 }
@@ -1049,7 +1078,7 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal
       renderProgressivePreview(diagnostic, api, generation, "", jobId);
       const selectedLanguage = await waitForTargetLanguage(signal, generation);
       if (stale() || !selectedLanguage) return null;
-      targetLanguage = LANGUAGE_CODES[languageLabel(selectedLanguage)] || selectedLanguage;
+      targetLanguage = languageCode(selectedLanguage);
       $("target-language").disabled = true;
       renderProgressivePreview({ ...diagnostic, status: "preview_ready", stage: "translating" }, api, generation, targetLanguage, jobId);
       const translateForm = new FormData();
@@ -1461,7 +1490,9 @@ function render(result) {
   const rawSourceCode = documentInfo.source_language_code || Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === language.toLowerCase())?.[1] || language;
   const sourceCode = ({ french: "fr", english: "en", chinese: "zh", "chinese (simplified)": "zh" })[String(rawSourceCode).toLowerCase()] || String(rawSourceCode).split("-")[0].toLowerCase();
   const defaultTarget = sourceCode === "en" ? "French" : "English";
-  const availableLanguages = LANGS.filter((item) => LANGUAGE_CODES[item] !== sourceCode && item.toLowerCase() !== language.toLowerCase());
+  const availableLanguages = TOP_30_LANGUAGES
+    .filter(([code, name]) => code !== sourceCode && name.toLowerCase() !== language.toLowerCase())
+    .map(([, name]) => name);
   const rankLanguage = (item) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(item); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
   // Original language first (back to plain transcription), then the targets, most popular first.
   const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
@@ -1491,7 +1522,7 @@ function render(result) {
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
   const updateTranslationOffer = (event) => {
     const selected = $("target-language").value;
-    const selectedCode = LANGUAGE_CODES[languageLabel(selected)] || selected;
+    const selectedCode = languageCode(selected);
     $("source-view-language").value = selected;
     if ($("work").classList.contains("single-document-preview")) {
       const original = selected === language;
@@ -1576,13 +1607,15 @@ function render(result) {
     $("source-view-language").value = lang;
     updateTranslationOffer();
   };
-  const handleLanguageChange = (newLang) => {
+  const handleLanguageChange = (newLang, selectedCodeOverride = "") => {
     const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
     const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : currentLanguage;
     $("target-language").value = newLang;
     $("source-view-language").value = newLang;
     currentLanguage = newLang;
-    if (newLang === language) {
+    const targetCode = selectedCodeOverride || languageCode(newLang);
+    const sourceCodeForSelection = languageCode(language);
+    if (targetCode === sourceCodeForSelection) {
       diagnosticTranslationController?.abort();
       diagnosticTranslationController = null;
       clearPendingState();
@@ -1599,7 +1632,6 @@ function render(result) {
       return;
     }
     updateTranslationOffer();
-    const targetCode = LANGUAGE_CODES[languageLabel(newLang)] || newLang.toLowerCase();
     if (!isHandwritingDiagnostic || !result.fastDiagnostic?.job_id || !AVAILABLE_TARGET_LANGUAGES.has(languageLabel(newLang))) return;
 
     diagnosticTranslationController?.abort();
@@ -1639,6 +1671,7 @@ function render(result) {
       }
     })();
   };
+  window.changeDiagnosticTarget = (code, name) => handleLanguageChange(name || languageLabel(code), code);
   $("source-view-language").onchange = () => handleLanguageChange($("source-view-language").value);
   $("target-language").onchange = () => handleLanguageChange($("target-language").value);
   $("translation-format").onchange = updateTranslationOffer;
@@ -2080,7 +2113,7 @@ window.addEventListener("resize", () => {
   if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
 });
 
-const TOP_30_LANGUAGES = [
+TOP_30_LANGUAGES = [
   ["ar", "Arabic"],
   ["bn", "Bengali"],
   ["zh", "Chinese (Simplified)"],
@@ -2112,8 +2145,9 @@ const TOP_30_LANGUAGES = [
   ["tr", "Turkish"],
   ["uk", "Ukrainian"],
 ];
+TOP_30_LANGUAGES.forEach(([, name]) => AVAILABLE_TARGET_LANGUAGES.add(name));
 
-function bindLanguagePicker(pickerId, items, initialCode) {
+function bindLanguagePicker(pickerId, items, initialCode, onSelect) {
   const picker = $(pickerId);
   if (!picker) return;
   const btn = picker.querySelector(".gt-lang-btn");
@@ -2143,6 +2177,7 @@ function bindLanguagePicker(pickerId, items, initialCode) {
           btnText.textContent = name;
           menu.hidden = true;
           btn.setAttribute("aria-expanded", "false");
+          onSelect?.(code, name);
         });
         return li;
       })
@@ -2166,11 +2201,33 @@ function bindLanguagePicker(pickerId, items, initialCode) {
   search.onclick = (e) => e.stopPropagation();
 }
 
-window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode) {
+window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, selectedTargetCode = "") {
   const code = (detectedCode || "").toLowerCase();
   const sourceItems = [["auto", "Detected Language"], ...TOP_30_LANGUAGES.filter(([c]) => c !== code)];
   bindLanguagePicker("gt-source-picker", sourceItems, "auto");
-  bindLanguagePicker("gt-target-picker", TOP_30_LANGUAGES, code || "pl");
+  const targets = TOP_30_LANGUAGES;
+  const initialTarget = targets.some(([targetCode]) => targetCode === selectedTargetCode)
+    ? selectedTargetCode
+    : targets.some(([targetCode]) => targetCode === code) ? code : "pl";
+  bindLanguagePicker("gt-target-picker", targets, initialTarget, (targetCode, name) => {
+    if (typeof window.changeDiagnosticTarget === "function") {
+      window.changeDiagnosticTarget(targetCode, name);
+      return;
+    }
+    if (targetCode === code) return; // the preview already shows the source while awaiting its first target
+    // The top picker is also used while the first diagnostic is rendering. If the
+    // result already exists, changing the hidden select alone won't start a job;
+    // render() installs this callback to translate the existing diagnostic.
+    const select = $("target-language");
+    if (!select) return;
+    let option = [...select.options].find((item) => item.value === targetCode || item.textContent === name);
+    if (!option) {
+      option = el("option", { value: targetCode }, name);
+      select.append(option);
+    }
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 };
 
 document.addEventListener("click", () => {
