@@ -1924,6 +1924,7 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     const response = await fetch(`${window.__dcDiagnosticApi}/v1/diagnostics/${encodeURIComponent(window.__dcDiagnosticJobId)}/correct-word`, { method: "POST", body: form });
     if (!response.ok) throw new Error("Correction failed");
     const result = await response.json();
+    if (typeof result.parsed_text === "string") window.__dcParsedText = result.parsed_text;
     const boxes = window.__dcWordBoxes || [];
     const oldText = boxes[wordIndex]?.text;
     boxes[wordIndex] = { ...boxes[wordIndex], text: result.text };
@@ -1931,7 +1932,9 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
       ["x", "y", "width", "height"].every((key) => Number(passage[key]) === Number(boxes[wordIndex][key]))
         ? { ...passage, text: result.text, corrected: true }
         : passage);
-    const image = $("source-visual")?.querySelector(".scan-base");
+    const visual = $("source-visual");
+    const images = visual?.querySelectorAll("img") || [];
+    const image = visual?.classList.contains("gt-compare-grid") ? images[images.length - 1] : images[0];
     if (image) {
       image.src = artifactUrl(window.__dcDiagnosticApi, result.preview_png_url);
       image.alt = isFrench ? "Document corrigé" : "Corrected document";
