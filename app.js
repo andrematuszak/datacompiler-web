@@ -1953,6 +1953,14 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     buttons.forEach((button) => { button.disabled = false; });
   }
 }
+document.addEventListener("click", (event) => {
+  if (event.target.closest?.(".gt-correction-popover, .gt-reticle")) return;
+  document.querySelectorAll(".gt-correction-popover").forEach((panel) => panel.remove());
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll(".gt-correction-popover").forEach((panel) => panel.remove());
+});
 window.addEventListener("resize", () => {
   if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
 });
