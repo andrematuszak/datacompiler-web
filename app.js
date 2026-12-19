@@ -880,6 +880,7 @@ function renderDiagnosticFallback(diagnostic, api, generation) {
 function showComparisonView(view, chosen = true) {
   comparisonView = view === "translated" ? "translated" : "original";
   if (chosen) comparisonViewChosen = true;
+  if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
   document.querySelectorAll("[data-preview-view]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.previewView === comparisonView));
   });
@@ -1821,6 +1822,7 @@ window.renderUncertainReticles = function renderUncertainReticles() {
   const visual = $("source-visual");
   if (!visual) return;
   visual.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
+  if (comparisonView === "translated") return;
   const passages = window.__dcUncertainPassages;
   if (!Array.isArray(passages) || passages.length === 0) return;
   const images = visual.querySelectorAll("img");
