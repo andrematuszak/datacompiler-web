@@ -33,6 +33,7 @@ const diagnosticApiBase = () => (CONFIG.DIAGNOSTIC_API_BASE || CONFIG.API_BASE).
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let processingGeneration = 0;   // bumped per upload: stale async work checks it before touching the DOM
 let processingController = null;   // aborts the fetches of the file being replaced
+let diagnosticTranslationController = null;
 let progressRendered = false;
 let coreDone = false;
 let documentMode = null;     // "scan" or "native", known from the fast API
@@ -178,6 +179,9 @@ function clearPendingState() {
 }
 function cancelPendingOperation() {
   if (!pendingOperation) return;
+  diagnosticTranslationController?.abort();
+  diagnosticTranslationController = null;
+  if ($("target-language")) $("target-language").disabled = false;
   const { previousTools, previousLanguage } = pendingOperation;
   activeTools.clear();
   previousTools.forEach((tool) => activeTools.add(tool));
@@ -185,7 +189,7 @@ function cancelPendingOperation() {
   clearPendingState();
   if (previousLanguage && restoreLanguageView) restoreLanguageView(previousLanguage);
 }
-function showPendingState(label, previousTools, previousLanguage) {
+function showPendingState(label, previousTools, previousLanguage, persistent = false) {
   if (pendingTimer) {
     clearTimeout(pendingTimer);
     pendingTimer = null;
@@ -206,12 +210,16 @@ function showPendingState(label, previousTools, previousLanguage) {
       el("button", { type: "button", className: "pending-cancel", onclick: cancelPendingOperation }, "Cancel")
     )
   );
-  pendingTimer = setTimeout(() => {
-    pendingTimer = null;
-    clearPendingState();
-  }, 1200);
+  if (!persistent) {
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      clearPendingState();
+    }, 1200);
+  }
 }
 function resetForNewFile() {
+  diagnosticTranslationController?.abort();
+  diagnosticTranslationController = null;
   activeTools.clear();
   syncToolButtons();
   clearPendingState();
@@ -267,6 +275,8 @@ async function process(file) {
   const requestId = crypto.randomUUID().replace(/-/g, "");
   const generation = ++processingGeneration;
   processingController?.abort();          // a newer file replaces the one in progress
+  diagnosticTranslationController?.abort();
+  diagnosticTranslationController = null;
   const controller = new AbortController();
   processingController = controller;
   try {
@@ -583,7 +593,7 @@ function normalizeDiagnostic(diagnostic, api, targetLanguage) {
   const targetCode = String(targetLanguage || documentInfo.target_language_code || "").toLowerCase();
   const apiTranslations = Array.isArray(diagnostic.translations) ? diagnostic.translations : [];
   const selectedApiTranslation = apiTranslations.find((item) => String(item.language_code || "").toLowerCase() === targetCode) || apiTranslations[apiTranslations.length - 1];
-  const translatedPath = preview.translated_image_url || selectedApiTranslation?.sample_png_url;
+  const translatedPath = selectedApiTranslation?.sample_png_url || preview.translated_image_url;
   const translatedUrl = artifactUrl(api, translatedPath);
   const fastDiagnostic = {
     ...diagnostic,
@@ -604,7 +614,7 @@ function normalizeDiagnostic(diagnostic, api, targetLanguage) {
       word_count: estimatedWords ?? documentInfo.word_count,
       word_count_is_estimated: Boolean(documentInfo.word_count_is_estimated || documentInfo.estimated_word_count_is_estimate),
       original_preview: {
-        url: artifactUrl(api, preview.original_png_url),
+        url: artifactUrl(api, preview.enhanced_png_url || preview.original_png_url),
         width: preview.width,
         height: preview.height,
       },
@@ -949,6 +959,27 @@ function waitForTargetLanguage(signal, generation) {
     select.addEventListener("change", onChange);
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+async function translateExistingDiagnostic(jobId, api, targetLanguage, signal, generation) {
+  const form = new FormData();
+  form.append("target_language", targetLanguage);
+  const started = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}/translate`, {
+    method: "POST", body: form, signal,
+  });
+  if (!started.ok) throw await apiNotice(started, `Could not start translation: HTTP ${started.status}`);
+  for (let attempt = 0; attempt < 180; attempt++) {
+    if (signal.aborted || generation !== processingGeneration) throw new DOMException("Translation cancelled", "AbortError");
+    if (attempt) await sleep(750);
+    const response = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}`, { signal });
+    if (!response.ok) throw new Error(`Translation status failed: HTTP ${response.status}`);
+    const diagnostic = await response.json();
+    if (signal.aborted || generation !== processingGeneration) throw new DOMException("Translation cancelled", "AbortError");
+    const translation = (diagnostic.translations || []).find((item) => String(item.language_code || "").toLowerCase() === targetLanguage);
+    if (translation) return diagnostic;
+    if (diagnostic.status === "error") throw new Error(diagnostic.message || "Translation failed.");
+  }
+  throw new Error("Translation timed out.");
 }
 
 async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal, generation) {
@@ -1435,7 +1466,9 @@ function render(result) {
   // Original language first (back to plain transcription), then the targets, most popular first.
   const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
   const earlySelectedLanguage = progressRendered ? $("source-view-language").value : "";
-  const targetLanguage = isHandwritingDiagnostic ? translation.target_language : "";
+  const targetLanguage = isHandwritingDiagnostic
+    ? translation.target_language_name || languageLabel(translation.target_language)
+    : "";
   const hasEarlyTargetSelection = isHandwritingDiagnostic
     ? Boolean(targetLanguage)
     : Boolean(earlySelectedLanguage) && earlySelectedLanguage !== language;
@@ -1458,6 +1491,7 @@ function render(result) {
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
   const updateTranslationOffer = (event) => {
     const selected = $("target-language").value;
+    const selectedCode = LANGUAGE_CODES[languageLabel(selected)] || selected;
     $("source-view-language").value = selected;
     if ($("work").classList.contains("single-document-preview")) {
       const original = selected === language;
@@ -1494,8 +1528,10 @@ function render(result) {
     }
     translationStatus.textContent = translationStatusText;
     translationStatus.className = translationStatusClass;
-    const selectedTranslation = (result.translations || []).find((item) => item.target_language === selected) ||
-      (translation.target_language === selected ? translation : null);
+    const matchesSelectedLanguage = (item) =>
+      item && (item.target_language === selected || item.target_language_code === selectedCode || item.target_language_name === selected);
+    const selectedTranslation = (result.translations || []).find(matchesSelectedLanguage) ||
+      (matchesSelectedLanguage(translation) ? translation : null);
     const freeDownloadUrl = selectedTranslation?.status === "ready"
       && selectedTranslation.preview_has_blurred_words === false
       && formatName === "PDF"
@@ -1509,7 +1545,7 @@ function render(result) {
       setPaidOffer();
     }
     const countValue = selectedTranslation?.estimated_word_count ??
-      (translation.target_language === selected ? translation.estimated_word_count : null);
+      (matchesSelectedLanguage(translation) ? translation.estimated_word_count : null);
     const count = countValue !== null && countValue !== undefined && countValue !== "" &&
       Number.isFinite(Number(countValue))
       ? Number(countValue)
@@ -1517,7 +1553,7 @@ function render(result) {
     const countUnit = selectedTranslation?.word_count_unit || "words";
     const translationReductionValue = selectedTranslation?.reduction_percent !== undefined
       ? selectedTranslation.reduction_percent
-      : translation.target_language === selected ? translation.reduction_percent : null;
+      : matchesSelectedLanguage(translation) ? translation.reduction_percent : null;
     const translationReduction = finitePercent(translationReductionValue);
     const translationMetrics = [
       el("div", { title: count !== null ? `estimated translated ${countUnit}` : "source words" },
@@ -1547,12 +1583,61 @@ function render(result) {
     $("source-view-language").value = newLang;
     currentLanguage = newLang;
     if (newLang === language) {
+      diagnosticTranslationController?.abort();
+      diagnosticTranslationController = null;
       clearPendingState();
-      updateTranslationOffer();
+      $("target-language").disabled = false;
+      comparisonView = "original";
+      comparisonViewChosen = true;
+      if ($("source-panel")) $("source-panel").hidden = false;
+      if ($("translation-panel")) $("translation-panel").hidden = true;
+      if ($("source-status")) {
+        $("source-status").textContent = `${languageLabel(language)} · ${document.documentElement.lang?.toLowerCase().startsWith("fr") ? "document source" : "source document"}`;
+        $("source-status").hidden = false;
+      }
+      showComparisonView("original", false);
       return;
     }
     updateTranslationOffer();
-    showPendingState("Translating…", prevTools, prevLanguage);
+    const targetCode = LANGUAGE_CODES[languageLabel(newLang)] || newLang.toLowerCase();
+    if (!isHandwritingDiagnostic || !result.fastDiagnostic?.job_id || !AVAILABLE_TARGET_LANGUAGES.has(languageLabel(newLang))) return;
+
+    diagnosticTranslationController?.abort();
+    const controller = new AbortController();
+    diagnosticTranslationController = controller;
+    const generation = processingGeneration;
+    $("target-language").disabled = true;
+    if (isHandwritingDiagnostic) {
+      $("source-panel").hidden = false;
+      $("translation-panel").hidden = false;
+    }
+    showPendingState(`Translating to ${languageLabel(newLang)}…`, prevTools, prevLanguage, true);
+    void (async () => {
+      try {
+        const cached = (result.fastDiagnostic.translations || []).some((item) =>
+          String(item.language_code || "").toLowerCase() === targetCode);
+        const diagnostic = cached
+          ? result.fastDiagnostic
+          : await translateExistingDiagnostic(result.fastDiagnostic.job_id, diagnosticApiBase(), targetCode, controller.signal, generation);
+        if (controller.signal.aborted || generation !== processingGeneration) return;
+        const normalized = normalizeDiagnostic(diagnostic, diagnosticApiBase(), targetCode);
+        comparisonResult = normalized;
+        comparisonView = "translated";
+        comparisonViewChosen = true;
+        clearPendingState();
+        diagnosticTranslationController = null;
+        $("target-language").disabled = false;
+        render(normalized);
+      } catch (error) {
+        if (controller.signal.aborted || error?.name === "AbortError" || generation !== processingGeneration) return;
+        clearPendingState();
+        diagnosticTranslationController = null;
+        $("target-language").disabled = false;
+        $("translation-status").textContent = error.message || "Translation failed.";
+        $("translation-status").className = "result-heading warn";
+        $("translation-status").hidden = false;
+      }
+    })();
   };
   $("source-view-language").onchange = () => handleLanguageChange($("source-view-language").value);
   $("target-language").onchange = () => handleLanguageChange($("target-language").value);
