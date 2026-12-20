@@ -804,6 +804,20 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const translatedUrl = result.translation?.preview?.target_text_url;
   const showTranslated = Boolean(targetLanguage && translatedUrl);
   comparisonView = showTranslated ? "translated" : "original";
+  const selectedTranslation = (diagnostic.translations || []).find((item) =>
+    String(item.language_code || "").toLowerCase() === String(targetLanguage || "").toLowerCase());
+  window.__dcDisplayedText = showTranslated ? (selectedTranslation?.translated_text ?? "") : window.__dcParsedText;
+  window.__dcDisplayedTarget = showTranslated ? targetLanguage : "";
+  const download = $("gt-download");
+  if (download) {
+    const targetQuery = showTranslated ? `?target_language=${encodeURIComponent(targetLanguage)}` : "";
+    download.href = `${api}/v1/diagnostics/${encodeURIComponent(jobId)}/download${targetQuery}`;
+    const filename = documentInfo.original_filename || "document.png";
+    const dot = filename.lastIndexOf(".");
+    const stem = dot > 0 ? filename.slice(0, dot) : filename;
+    const extension = dot > 0 ? filename.slice(dot) : ".png";
+    download.download = `${stem}-compiled${showTranslated ? `-${targetLanguage}` : ""}${extension}`;
+  }
   const sourceVisual = $("source-visual");
   const displayUrl = showTranslated ? translatedUrl : window.__dcCompiledUrl;
   showHandwritingImage(displayUrl, showTranslated ? `Document translated to ${languageLabel(targetLanguage)}` : "Re-inked source document");
@@ -1953,9 +1967,44 @@ if (gtShowOriginal) {
 const gtCopy = $("gt-copy");
 if (gtCopy) {
   gtCopy.addEventListener("click", async () => {
-    const text = window.__dcParsedText || ($("source-status") && $("source-status").textContent) || "";
-    if (navigator.clipboard && text) {
+    const text = window.__dcDisplayedText || "";
+    if (!text) return;
+    try {
       await navigator.clipboard.writeText(text);
+    } catch (error) {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) console.error("Could not copy the displayed text", error);
+    }
+  });
+}
+
+const gtDownload = $("gt-download");
+if (gtDownload) {
+  gtDownload.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const href = gtDownload.href;
+    const filename = gtDownload.download;
+    try {
+      const response = await fetch(href);
+      if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) {
+      $("source-status").textContent = error.message || "Download failed.";
+      $("source-status").hidden = false;
     }
   });
 }
@@ -2122,6 +2171,7 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     if (!response.ok) throw new Error("Correction failed");
     const result = await response.json();
     if (typeof result.parsed_text === "string") window.__dcParsedText = result.parsed_text;
+    if (!window.__dcDisplayedTarget) window.__dcDisplayedText = window.__dcParsedText;
     window.__dcCompiledUrl = artifactUrl(window.__dcDiagnosticApi, result.preview_png_url) || window.__dcCompiledUrl;
     if (comparisonResult?.fastDiagnostic) {
       const diagnostic = comparisonResult.fastDiagnostic;
