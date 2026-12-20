@@ -887,14 +887,18 @@ function renderDiagnosticAnalysis(diagnostic, api, generation) {
   $("transcription-warning").hidden = true;
   if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
   if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
-  $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
-  $("transcribe-action").href = "#";
-  $("transcribe-action").hidden = false;
+  if ($("transcribe-action")) {
+    $("transcribe-action").textContent = isFrench ? "Télécharger" : "Download";
+    $("transcribe-action").href = "#";
+    $("transcribe-action").hidden = false;
+  }
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
-  $("stats").replaceChildren(...(uploadedBytes > 0
-    ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
-    : []));
-  $("stats").hidden = false;
+  if ($("stats")) {
+    $("stats").replaceChildren(...(uploadedBytes > 0
+      ? [sizeReductionMetric(0, isFrench ? "Taille du fichier envoyé." : "Uploaded file size.")]
+      : []));
+    $("stats").hidden = false;
+  }
   $("translation-status").textContent = isFrench ? "Analyse du document en cours…" : "Analyzing document…";
   $("translation-status").className = "result-heading progress-heading";
   $("translation-status").hidden = false;
@@ -1392,8 +1396,10 @@ function render(result) {
     if (uploadedBytes > 0) {
       stats.push(sizeReductionMetric(0, "Uploaded file size."));
     }
-    $("stats").replaceChildren(...stats);
-    $("stats").hidden = false;
+    if ($("stats")) {
+      $("stats").replaceChildren(...stats);
+      $("stats").hidden = false;
+    }
   };
 
   const source = $("source-visual");
@@ -1442,7 +1448,7 @@ function render(result) {
     }
   }
 
-  const chosenTranscribeFormat = progressRendered && $("transcribe-format").value ? $("transcribe-format").value : "PDF";
+  const chosenTranscribeFormat = (progressRendered && $("transcribe-format")?.value) || "PDF";
   if ($("transcribe-format")) {
     fillSelect($("transcribe-format"), FORMATS, chosenTranscribeFormat);
     $("transcribe-format").parentElement.hidden = false;
@@ -1456,15 +1462,16 @@ function render(result) {
   if (isHandwritingDiagnostic) {
     if ($("source-view-language")) $("source-view-language").parentElement.hidden = true;
     if ($("transcribe-format")) $("transcribe-format").parentElement.hidden = true;
-    transcriptionDelivery.hidden = true;
+    if (transcriptionDelivery) transcriptionDelivery.hidden = true;
   }
   const sourceStatus = $("source-status");
   const sourceStatusText = sourceStatus.textContent, sourceStatusClass = sourceStatus.className;
   const updateTranscriptionOffer = () => {
-    const format = $("transcribe-format").value;
+    const format = $("transcribe-format")?.value || chosenTranscribeFormat;
     updateTranscriptionReduction();
     sourceStatus.textContent = sourceStatusText;
     sourceStatus.className = sourceStatusClass;
+    if (!transcriptionAction) return;
     if (noTranscriptionNeeded) {
       const formatKey = pdfKeyFor(format);
       const output = formatKey ? documentInfo.output_formats?.[formatKey] : null;
@@ -1484,7 +1491,7 @@ function render(result) {
       : `/pricing.html?service=transcription&format=${encodeURIComponent(format)}`;
     transcriptionAction.hidden = false;
   };
-  $("transcribe-format").onchange = updateTranscriptionOffer;
+  if ($("transcribe-format")) $("transcribe-format").onchange = updateTranscriptionOffer;
   updateTranscriptionOffer();
   if ($("transcription-delivery")) $("transcription-delivery").textContent = `Delivery: ${deliveryDate(words)}`;
   const rawSourceCode = documentInfo.source_language_code || Object.entries(LANGUAGE_CODES).find(([name]) => name.toLowerCase() === language.toLowerCase())?.[1] || language;
@@ -1496,7 +1503,7 @@ function render(result) {
   const rankLanguage = (item) => { const k = POPULAR_TARGET_LANGUAGES.indexOf(item); return k === -1 ? POPULAR_TARGET_LANGUAGES.length : k; };
   // Original language first (back to plain transcription), then the targets, most popular first.
   const viewLanguages = [language, ...availableLanguages.slice().sort((x, y) => rankLanguage(x) - rankLanguage(y))];
-  const earlySelectedLanguage = progressRendered ? $("source-view-language").value : "";
+  const earlySelectedLanguage = progressRendered ? ($("source-view-language")?.value || "") : "";
   const targetLanguage = isHandwritingDiagnostic
     ? translation.target_language_name || languageLabel(translation.target_language)
     : "";
@@ -1510,20 +1517,20 @@ function render(result) {
     ? targetLanguage
     : hasEarlyTargetSelection ? earlySelectedLanguage : defaultTarget);
   $("target-language").disabled = false;
-  fillSelect($("source-view-language"), viewLanguages, isHandwritingDiagnostic
+  if ($("source-view-language")) fillSelect($("source-view-language"), viewLanguages, isHandwritingDiagnostic
     ? targetLanguage
     : hasEarlyTargetSelection ? earlySelectedLanguage : language);
   if ($("source-view-language")) $("source-view-language").parentElement.hidden = false;
   $("target-language").parentElement.hidden = false;
-  const chosenTranslationFormat = progressRendered && $("translation-format").value ? $("translation-format").value : "PDF";
-  fillSelect($("translation-format"), FORMATS, chosenTranslationFormat);
+  const chosenTranslationFormat = (progressRendered && $("translation-format")?.value) || "PDF";
+  if ($("translation-format")) fillSelect($("translation-format"), FORMATS, chosenTranslationFormat);
   if ($("translation-format")) $("translation-format").parentElement.hidden = false;
   const translationStatus = $("translation-status");
   const translationStatusText = translationStatus.textContent, translationStatusClass = translationStatus.className;
   const updateTranslationOffer = (event) => {
     const selected = $("target-language").value;
     const selectedCode = languageCode(selected);
-    $("source-view-language").value = selected;
+    if ($("source-view-language")) $("source-view-language").value = selected;
     if ($("work").classList.contains("single-document-preview")) {
       const original = selected === language;
       $("source-panel").hidden = !original;        // original language = the transcription view
@@ -1531,7 +1538,7 @@ function render(result) {
       if (original) return;
     }
     const languageNotice = AVAILABLE_TARGET_LANGUAGES.has(selected) ? null : targetLanguageNotice(selected);
-    const formatName = $("translation-format").value;
+    const formatName = $("translation-format")?.value || chosenTranslationFormat;
     const formatNotice = AVAILABLE_FORMATS.has(formatName) ? null : outputFormatNotice(formatName);
     // Show the message of the control that was just changed, else the other pending one.
     const notice = event?.target?.id === "translation-format"
@@ -1544,7 +1551,7 @@ function render(result) {
         ? `${document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Télécharger pour" : "Download for"} ${selected} · ${price(words, kind, "translate")}`
         : `Download for ${price(words, kind, "translate")}`;
       translationAction.href = pricingUrl;
-      translationDelivery.hidden = false;
+      if (translationDelivery) translationDelivery.hidden = false;
     };
     if (notice) {
       translationStatus.textContent = notice;
@@ -1554,7 +1561,7 @@ function render(result) {
       if (uploadedBytes > 0) fallbackMetrics.push(sizeReductionMetric(0, "Uploaded file size."));
       $("translation-stats").replaceChildren(...fallbackMetrics);
       $("translation-stats").hidden = false;
-      translationDelivery.textContent = `${isHandwritingDiagnostic ? "Ready" : "Delivery"}: ${deliveryDate(words)}`;
+      if (translationDelivery) translationDelivery.textContent = `${isHandwritingDiagnostic ? "Ready" : "Delivery"}: ${deliveryDate(words)}`;
       return;
     }
     translationStatus.textContent = translationStatusText;
@@ -1571,7 +1578,7 @@ function render(result) {
     if (freeDownloadUrl) {
       translationAction.textContent = "Download";
       translationAction.href = freeDownloadUrl;
-      translationDelivery.hidden = true;
+      if (translationDelivery) translationDelivery.hidden = true;
     } else {
       setPaidOffer();
     }
@@ -1596,7 +1603,7 @@ function render(result) {
     }
     $("translation-stats").replaceChildren(...translationMetrics);
     $("translation-stats").hidden = false;
-    translationDelivery.textContent = `${isHandwritingDiagnostic
+    if (translationDelivery) translationDelivery.textContent = `${isHandwritingDiagnostic
       ? document.documentElement.lang?.toLowerCase().startsWith("fr") ? "Prêt" : "Ready"
       : "Delivery"}: ${deliveryDate(words)}`;
   };
@@ -1604,14 +1611,14 @@ function render(result) {
   restoreLanguageView = (lang) => {
     currentLanguage = lang;
     $("target-language").value = lang;
-    $("source-view-language").value = lang;
+    if ($("source-view-language")) $("source-view-language").value = lang;
     updateTranslationOffer();
   };
   const handleLanguageChange = (newLang, selectedCodeOverride = "") => {
     const prevTools = pendingOperation ? pendingOperation.previousTools : new Set(activeTools);
     const prevLanguage = pendingOperation ? pendingOperation.previousLanguage : currentLanguage;
     $("target-language").value = newLang;
-    $("source-view-language").value = newLang;
+    if ($("source-view-language")) $("source-view-language").value = newLang;
     currentLanguage = newLang;
     const targetCode = selectedCodeOverride || languageCode(newLang);
     const sourceCodeForSelection = languageCode(language);
@@ -1672,9 +1679,9 @@ function render(result) {
     })();
   };
   window.changeDiagnosticTarget = (code, name) => handleLanguageChange(name || languageLabel(code), code);
-  $("source-view-language").onchange = () => handleLanguageChange($("source-view-language").value);
+  if ($("source-view-language")) $("source-view-language").onchange = () => handleLanguageChange($("source-view-language").value);
   $("target-language").onchange = () => handleLanguageChange($("target-language").value);
-  $("translation-format").onchange = updateTranslationOffer;
+  if ($("translation-format")) $("translation-format").onchange = updateTranslationOffer;
   $("translate-action").hidden = false;
   $("translate-action").setAttribute("aria-disabled", "false");
   if ($("translation-delivery")) $("translation-delivery").hidden = false;
