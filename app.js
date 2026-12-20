@@ -726,7 +726,10 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     $("gt-download").setAttribute("download", compiledArtifact);
   }
   if ($("transcription-delivery")) $("transcription-delivery").hidden = true;
-  const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
+  const translatedCount = targetLanguage && result.translation?.preview?.target_text_url
+    ? result.translation.estimated_word_count : null;
+  const wordCount = Number.isFinite(translatedCount) ? translatedCount : documentInfo.word_count;
+  const countUnit = Number.isFinite(translatedCount) ? result.translation.word_count_unit || "words" : "words";
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   window.__dcParsedText = documentInfo.parsed_text || "";
   window.__dcWordBoxes = Array.isArray(documentInfo.word_boxes)
@@ -754,7 +757,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       summaryParts.push(`${formatBytes(uploadedBytes)} → ${formatBytes(compiledBytes)}`);
     }
     if (wordCount > 0) {
-      summaryParts.push(`${wordCount} words`);
+      summaryParts.push(`${wordCount} ${countUnit}`);
     }
     if (documentInfo.cleaned) {
       summaryParts.push("Cleaned");
@@ -801,21 +804,43 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   comparisonView = showTranslated ? "translated" : "original";
   const sourceVisual = $("source-visual");
   const displayUrl = showTranslated ? translatedUrl : window.__dcCompiledUrl;
-  if (displayUrl && sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== displayUrl) {
-    sourceVisual.classList.remove("gt-compare-grid");
-    const image = el("img", { className: "scan-base", src: displayUrl,
-      alt: showTranslated ? `Document translated to ${languageLabel(targetLanguage)}` : "Re-inked source document" });
-    image.onload = () => window.renderUncertainReticles?.();
-    sourceVisual.replaceChildren(image);
-  }
+  showHandwritingImage(displayUrl, showTranslated ? `Document translated to ${languageLabel(targetLanguage)}` : "Re-inked source document");
   $("preview-compare").hidden = true;
   $("translation-panel").hidden = true;
   $("transcription-warning").hidden = true;
-  $("source-status").hidden = true;
+  if (targetLanguage && !showTranslated) {
+    $("source-status").textContent = isFrench ? "Traduction en cours…" : "Translation in progress…";
+    $("source-status").className = "result-heading progress-heading";
+    $("source-status").hidden = false;
+  } else {
+    $("source-status").hidden = true;
+  }
   $("work").classList.add("single-document-preview");
   $("source-panel").hidden = false;
   $("upload-panel").hidden = true;
   $("work").hidden = false;
+}
+
+function showHandwritingImage(url, alt) {
+  const visual = $("source-visual");
+  if (!visual || !url) return;
+  const compare = Boolean($("gt-show-original")?.checked && window.__dcOriginalUrl);
+  const existing = visual.querySelector(".scan-base");
+  if (existing?.getAttribute("src") === url && visual.classList.contains("gt-compare-grid") === compare) return;
+  visual.querySelectorAll(".gt-reticle").forEach((item) => item.remove());
+  const image = el("img", { className: "scan-base", src: url, alt });
+  image.onload = () => window.renderUncertainReticles?.();
+  if (compare) {
+    visual.classList.add("gt-compare-grid");
+    const original = el("div", { className: "gt-compare-pane" },
+      el("img", { src: window.__dcOriginalUrl, alt: "Original document" }));
+    const current = el("div", { className: "gt-compare-pane" }, image);
+    visual.replaceChildren(original, current);
+  } else {
+    visual.classList.remove("gt-compare-grid");
+    visual.replaceChildren(image);
+  }
+  if (image.complete) window.renderUncertainReticles?.();
 }
 
 function renderDiagnosticAnalysis(diagnostic, api, generation) {
@@ -1287,13 +1312,6 @@ function renderHandwritingResult(result) {
   window.changeDiagnosticTarget = (code, name) => {
     diagnosticTranslationController?.abort();
     diagnosticTranslationController = null;
-    const originalToggle = $("gt-show-original");
-    if (originalToggle) {
-      originalToggle.checked = false;
-      originalToggle.closest("label")?.classList.remove("is-active");
-    }
-    $("source-visual").classList.remove("gt-compare-grid");
-    delete $("source-visual").dataset.singleHtml;
     if (code === sourceCode) {
       activeDiagnosticTarget = "";
       renderProgressivePreview(comparisonResult.fastDiagnostic, api, processingGeneration, "", diagnostic.job_id);
@@ -1303,7 +1321,9 @@ function renderHandwritingResult(result) {
     const controller = new AbortController();
     diagnosticTranslationController = controller;
     const generation = processingGeneration;
-    $("source-status").textContent = `Translating to ${name}…`;
+    $("source-status").textContent = document.documentElement.lang?.toLowerCase().startsWith("fr")
+      ? `Traduction en cours · ${name}…` : "Translation in progress…";
+    $("source-status").className = "result-heading progress-heading";
     $("source-status").hidden = false;
     void (async () => {
       try {
@@ -1888,6 +1908,11 @@ if (gtShowOriginal) {
     if ($("translation-panel")) $("translation-panel").hidden = true;
     const sourceVisual = $("source-visual");
     if (!sourceVisual) return;
+    if ($("work").classList.contains("handwriting-preview")) {
+      const translated = comparisonView === "translated" && comparisonResult?.translation?.preview?.target_text_url;
+      showHandwritingImage(translated || window.__dcCompiledUrl, translated ? "Translated document" : "Re-inked source document");
+      return;
+    }
     if (active) {
       if (!sourceVisual.dataset.singleHtml) {
         sourceVisual.dataset.singleHtml = sourceVisual.innerHTML;
