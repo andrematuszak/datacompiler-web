@@ -43,6 +43,7 @@ let renderedResult = null;
 let comparisonResult = null;
 let comparisonView = "original";
 let comparisonViewChosen = false;
+let activeDiagnosticTarget = "";
 let progressiveTargetJobId = "";
 const POPULAR_TARGET_LANGUAGES = ["English", "French", "German", "Spanish", "Italian"];
 
@@ -227,7 +228,7 @@ function resetForNewFile() {
   restoreLanguageView = null;
   window.changeDiagnosticTarget = null;
   const work = $("work");
-  work.classList.remove("single-document-preview", "is-reloading");
+  work.classList.remove("single-document-preview", "is-reloading", "handwriting-preview");
   work.hidden = true;
   $("source-panel").hidden = false;
   $("translation-panel").hidden = false;
@@ -618,8 +619,11 @@ function normalizeDiagnostic(diagnostic, api, targetLanguage) {
   const preview = diagnostic.preview || {};
   const targetCode = String(targetLanguage || documentInfo.target_language_code || "").toLowerCase();
   const apiTranslations = Array.isArray(diagnostic.translations) ? diagnostic.translations : [];
-  const selectedApiTranslation = apiTranslations.find((item) => String(item.language_code || "").toLowerCase() === targetCode) || apiTranslations[apiTranslations.length - 1];
-  const translatedPath = selectedApiTranslation?.sample_png_url || preview.translated_image_url;
+  const selectedApiTranslation = targetCode
+    ? apiTranslations.find((item) => String(item.language_code || "").toLowerCase() === targetCode)
+    : null;
+  const translatedPath = selectedApiTranslation?.sample_png_url ||
+    (targetCode && !apiTranslations.length ? preview.translated_image_url : null);
   const translatedUrl = artifactUrl(api, translatedPath);
   const fastDiagnostic = {
     ...diagnostic,
@@ -687,6 +691,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   comparisonResult = result;
   progressRendered = true;
   documentMode = "scan";
+  $("work").classList.add("handwriting-preview");
 
   const documentInfo = result.document;
   const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
@@ -724,9 +729,11 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(documentInfo.word_count) ? documentInfo.word_count : 0;
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   window.__dcParsedText = documentInfo.parsed_text || "";
-  window.__dcWordBoxes = Array.isArray(diagnostic.preview?.word_boxes)
-    ? diagnostic.preview.word_boxes
-    : (Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : []);
+  window.__dcWordBoxes = Array.isArray(documentInfo.word_boxes)
+    ? documentInfo.word_boxes
+    : Array.isArray(diagnostic.preview?.word_boxes)
+      ? diagnostic.preview.word_boxes
+      : (Array.isArray(diagnostic.preview?.boxes) ? diagnostic.preview.boxes : []);
   window.__dcUncertainPassages = Array.isArray(documentInfo.uncertain_passages) ? documentInfo.uncertain_passages : [];
   window.__dcDiagnosticJobId = diagnostic.job_id || "";
   window.__dcDiagnosticApi = api;
@@ -769,7 +776,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
 
   const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
   if (typeof window.setupGtLanguagePickers === "function") {
-    window.setupGtLanguagePickers(detectedCode);
+    window.setupGtLanguagePickers(detectedCode, targetLanguage);
   }
 
   if ($("stats")) {
@@ -787,79 +794,26 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     const sourceVisual = $("source-visual");
     sourceVisual.classList.add("diagnostic-flow-frame");
     sourceVisual.style.aspectRatio = `${original.width || 900} / ${original.height || 1273}`;
-    const enhancedUrl = window.__dcCompiledUrl || original.url;
-    if (sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== enhancedUrl) {
-      sourceVisual.replaceChildren(el("img", {
-        className: "scan-base",
-        src: enhancedUrl,
-        alt: isFrench ? "Document ré-encré" : "Re-inked document",
-      }));
-    }
   }
 
-  const progress = diagnostic.progress || {};
-  const completed = Number(progress.groups_completed) || 0;
-  const total = Number.isInteger(progress.groups_total) ? progress.groups_total : null;
-  const progressText = total === null
-    ? (isFrench ? `${completed} groupes traités` : `${completed} groups processed`)
-    : (isFrench ? `${completed} / ${total} groupes traités` : `${completed} / ${total} groups processed`);
-  const stage = diagnostic.stage || progress.stage;
-  const stageLabel = stage === "transcribing"
-    ? (isFrench ? "Transcription automatique" : "Automatic transcription")
-    : (isFrench ? "Traduction en cours" : "Translation in progress");
-  const targetName = languageLabel(targetLanguage);
-  const rawEstimatedWords = documentInfo.estimated_word_count;
-  const estimatedWords = Number(rawEstimatedWords);
-  const hasEstimate = Boolean(targetLanguage) && rawEstimatedWords !== null && rawEstimatedWords !== undefined &&
-    rawEstimatedWords !== "" && Number.isFinite(estimatedWords) && estimatedWords >= 0;
-  $("translation-status").textContent = !targetLanguage
-    ? (sourceLanguage || (isFrench ? "Langue détectée" : "Detected language"))
-    : `${stageLabel} · ${progressText}`;
-  $("translation-status").hidden = false;
-  $("translation-status").className = "result-heading progress-heading";
-  if ($("translation-format")) {
-    fillSelect($("translation-format"), FORMATS,
-      FORMATS.includes($("translation-format").value) ? $("translation-format").value : "PDF");
-    $("translation-format").parentElement.hidden = false;
+  const translatedUrl = result.translation?.preview?.target_text_url;
+  const showTranslated = Boolean(targetLanguage && translatedUrl);
+  comparisonView = showTranslated ? "translated" : "original";
+  const sourceVisual = $("source-visual");
+  const displayUrl = showTranslated ? translatedUrl : window.__dcCompiledUrl;
+  if (displayUrl && sourceVisual.querySelector(".scan-base")?.getAttribute("src") !== displayUrl) {
+    sourceVisual.classList.remove("gt-compare-grid");
+    const image = el("img", { className: "scan-base", src: displayUrl,
+      alt: showTranslated ? `Document translated to ${languageLabel(targetLanguage)}` : "Re-inked source document" });
+    image.onload = () => window.renderUncertainReticles?.();
+    sourceVisual.replaceChildren(image);
   }
-  $("translation-stats").replaceChildren(...(hasEstimate ? [
-    el("div", { title: isFrench ? "Estimation du nombre total de mots" : "Estimated total word count" },
-      el("strong", {}, `~${estimatedWords}w`),
-      el("span", {}, isFrench ? "mots estimés au total" : "estimated total words")),
-  ] : []));
-  $("translation-stats").hidden = !hasEstimate;
-  if ($("translation-delivery")) {
-    $("translation-delivery").textContent = hasEstimate
-      ? `${isFrench ? "Prêt" : "Ready"}: ${deliveryDate(estimatedWords)}`
-      : "";
-    $("translation-delivery").hidden = !hasEstimate;
-  }
-  $("translate-action").textContent = !targetLanguage
-    ? (isFrench ? "Télécharger" : "Download")
-    : hasEstimate
-      ? `${isFrench ? "Télécharger pour" : "Download for"} ${targetName} · ${price(estimatedWords, "handwriting", "translate")}`
-      : (isFrench ? "Traduction en cours…" : "Translating…");
-  $("translate-action").href = hasEstimate
-    ? `/pricing.html?language=${encodeURIComponent(targetLanguage)}&format=${encodeURIComponent(($("translation-format") && $("translation-format").value) || "PDF")}`
-    : "/pricing.html";
-  $("translate-action").setAttribute("aria-disabled", String(Boolean(targetLanguage) && !hasEstimate));
-
-  if (!comparisonViewChosen && completed > 0) comparisonView = "translated";
-  $("preview-compare").hidden = !targetLanguage;
-  $("preview-compare").setAttribute("aria-label", isFrench ? "Comparer l’original et l’aperçu traduit" : "Compare original and translated preview");
-  document.querySelectorAll("[data-preview-view]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.previewView === comparisonView));
-    button.disabled = button.dataset.previewView === "translated" &&
-      (!targetLanguage || !diagnostic.preview?.translated_image_url);
-    button.textContent = isFrench
-      ? button.dataset.previewView === "translated" ? "Traduit" : "Original"
-      : button.dataset.previewView === "translated" ? "Translated" : "Original";
-  });
-  showComparisonView(comparisonView, false);
-  $("translation-visual").classList.toggle("show-original", Boolean(targetLanguage) && comparisonView === "original");
+  $("preview-compare").hidden = true;
+  $("translation-panel").hidden = true;
+  $("transcription-warning").hidden = true;
+  $("source-status").hidden = true;
   $("work").classList.add("single-document-preview");
   $("source-panel").hidden = false;
-  $("translation-panel").hidden = true;
   $("upload-panel").hidden = true;
   $("work").hidden = false;
 }
@@ -1323,12 +1277,68 @@ function makeVisualFrame(result) {
   return frame;
 }
 
+function renderHandwritingResult(result) {
+  const diagnostic = result.fastDiagnostic;
+  const api = diagnosticApiBase();
+  const sourceCode = languageCode(diagnostic.document?.source_language_code || result.document?.source_language || "");
+  activeDiagnosticTarget = languageCode(result.translation?.target_language || "");
+  comparisonResult = result;
+  renderProgressivePreview(diagnostic, api, processingGeneration, activeDiagnosticTarget, diagnostic.job_id);
+  window.changeDiagnosticTarget = (code, name) => {
+    diagnosticTranslationController?.abort();
+    diagnosticTranslationController = null;
+    const originalToggle = $("gt-show-original");
+    if (originalToggle) {
+      originalToggle.checked = false;
+      originalToggle.closest("label")?.classList.remove("is-active");
+    }
+    $("source-visual").classList.remove("gt-compare-grid");
+    delete $("source-visual").dataset.singleHtml;
+    if (code === sourceCode) {
+      activeDiagnosticTarget = "";
+      renderProgressivePreview(comparisonResult.fastDiagnostic, api, processingGeneration, "", diagnostic.job_id);
+      window.setupGtLanguagePickers(sourceCode, sourceCode);
+      return;
+    }
+    const controller = new AbortController();
+    diagnosticTranslationController = controller;
+    const generation = processingGeneration;
+    $("source-status").textContent = `Translating to ${name}…`;
+    $("source-status").hidden = false;
+    void (async () => {
+      try {
+        const current = comparisonResult.fastDiagnostic;
+        const cached = (current.translations || []).some((item) =>
+          String(item.language_code || "").toLowerCase() === code);
+        const updated = cached ? current : await translateExistingDiagnostic(diagnostic.job_id, api, code, controller.signal, generation);
+        if (controller.signal.aborted || generation !== processingGeneration) return;
+        const normalized = normalizeDiagnostic(updated, api, code);
+        comparisonResult = normalized;
+        renderedResult = normalized;
+        activeDiagnosticTarget = code;
+        renderProgressivePreview(updated, api, generation, code, diagnostic.job_id);
+      } catch (error) {
+        if (controller.signal.aborted || generation !== processingGeneration) return;
+        $("source-status").textContent = error.message || "Translation failed.";
+        $("source-status").hidden = false;
+        window.setupGtLanguagePickers(sourceCode, activeDiagnosticTarget || sourceCode);
+      } finally {
+        if (diagnosticTranslationController === controller) diagnosticTranslationController = null;
+      }
+    })();
+  };
+}
+
 function render(result) {
   renderedResult = result;
   const documentInfo = result.document || {};
   const transcription = result.transcription || {};
   const translation = result.translation || {};
   const isHandwritingDiagnostic = progressiveScanType(result.fastDiagnostic?.document) === "handwritten";
+  if (isHandwritingDiagnostic) {
+    renderHandwritingResult(result);
+    return;
+  }
   const diagnosticFallback = result.webDiagnosticFallback;
   const hasDiagnosticFallback = Boolean(diagnosticFallback);
   const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
@@ -2080,6 +2090,13 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     if (!response.ok) throw new Error("Correction failed");
     const result = await response.json();
     if (typeof result.parsed_text === "string") window.__dcParsedText = result.parsed_text;
+    window.__dcCompiledUrl = artifactUrl(window.__dcDiagnosticApi, result.preview_png_url) || window.__dcCompiledUrl;
+    if (comparisonResult?.fastDiagnostic) {
+      const diagnostic = comparisonResult.fastDiagnostic;
+      diagnostic.preview = { ...diagnostic.preview, enhanced_png_url: result.preview_png_url };
+      diagnostic.translations = [];
+      if (diagnostic.document) diagnostic.document.parsed_text = result.parsed_text;
+    }
     const boxes = window.__dcWordBoxes || [];
     const oldText = boxes[wordIndex]?.text;
     boxes[wordIndex] = { ...boxes[wordIndex], text: result.text };

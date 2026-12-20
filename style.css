@@ -757,3 +757,7 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .gt-lang-option[aria-selected="true"] {
   background: #f1f3f4;
 }
+.work.handwriting-preview #translation-panel{display:none!important}
+.work.handwriting-preview #source-panel{min-width:0}
+.work.handwriting-preview #source-visual:not(.gt-compare-grid){padding:18px;display:flex;align-items:center;justify-content:center}
+.work.handwriting-preview #source-visual:not(.gt-compare-grid)>.scan-base{display:block;width:min(100%,900px);max-width:100%;height:auto;position:static}
