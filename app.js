@@ -243,6 +243,7 @@ function resetForNewFile() {
   comparisonResult = null;
   comparisonView = "original";
   comparisonViewChosen = false;
+  setTranslationProgress(false);
   progressiveTargetJobId = "";
   $("target-language").disabled = false;
   $("target-language").onchange = null;
@@ -768,10 +769,11 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     const uncertainCount = Number.isFinite(documentInfo.uncertain_count)
       ? documentInfo.uncertain_count
       : window.__dcUncertainPassages.length;
-    if (uncertainCount > 0) {
-      summaryParts.push(`${uncertainCount} uncertain passage${uncertainCount > 1 ? "s" : ""}`);
-    }
     summaryEl.textContent = summaryParts.join(" · ");
+    if (uncertainCount > 0 && !targetLanguage) {
+      summaryEl.append(el("span", { className: "gt-uncertain-count" },
+        `${summaryParts.length ? " · " : ""}${uncertainCount} uncertain passage${uncertainCount > 1 ? "s" : ""}`));
+    }
   }
   setTimeout(() => {
     if (typeof window.renderUncertainReticles === "function") window.renderUncertainReticles();
@@ -808,17 +810,20 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   $("preview-compare").hidden = true;
   $("translation-panel").hidden = true;
   $("transcription-warning").hidden = true;
-  if (targetLanguage && !showTranslated) {
-    $("source-status").textContent = isFrench ? "Traduction en cours…" : "Translation in progress…";
-    $("source-status").className = "result-heading progress-heading";
-    $("source-status").hidden = false;
-  } else {
-    $("source-status").hidden = true;
-  }
+  $("source-status").hidden = true;
+  setTranslationProgress(Boolean(targetLanguage && !showTranslated));
   $("work").classList.add("single-document-preview");
   $("source-panel").hidden = false;
   $("upload-panel").hidden = true;
   $("work").hidden = false;
+}
+
+function setTranslationProgress(visible, message = "") {
+  const status = $("translation-progress");
+  if (!status) return;
+  const isFrench = document.documentElement.lang?.toLowerCase().startsWith("fr");
+  status.textContent = message || (isFrench ? "Traduction en cours…" : "Translation in progress…");
+  status.hidden = !visible;
 }
 
 function showHandwritingImage(url, alt) {
@@ -1321,10 +1326,9 @@ function renderHandwritingResult(result) {
     const controller = new AbortController();
     diagnosticTranslationController = controller;
     const generation = processingGeneration;
-    $("source-status").textContent = document.documentElement.lang?.toLowerCase().startsWith("fr")
-      ? `Traduction en cours · ${name}…` : "Translation in progress…";
-    $("source-status").className = "result-heading progress-heading";
-    $("source-status").hidden = false;
+    const uncertainty = $("gt-summary")?.querySelector(".gt-uncertain-count");
+    if (uncertainty) uncertainty.hidden = true;
+    setTranslationProgress(true);
     void (async () => {
       try {
         const current = comparisonResult.fastDiagnostic;
@@ -1339,7 +1343,10 @@ function renderHandwritingResult(result) {
         renderProgressivePreview(updated, api, generation, code, diagnostic.job_id);
       } catch (error) {
         if (controller.signal.aborted || generation !== processingGeneration) return;
+        setTranslationProgress(false);
+        if (uncertainty) uncertainty.hidden = false;
         $("source-status").textContent = error.message || "Translation failed.";
+        $("source-status").className = "result-heading warn";
         $("source-status").hidden = false;
         window.setupGtLanguagePickers(sourceCode, activeDiagnosticTarget || sourceCode);
       } finally {
