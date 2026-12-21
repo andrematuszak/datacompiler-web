@@ -765,3 +765,4 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .gt-top-bar>.gt-top-left{grid-column:1;grid-row:1}
 .gt-top-bar>.gt-translation-progress{grid-column:2;grid-row:1}
 .gt-top-bar>.gt-top-right{grid-column:3;grid-row:1}
+.social{display:inline-flex;align-items:center;margin-left:12px;color:var(--mute);text-decoration:none;vertical-align:middle}.social:hover{color:var(--ink)}.social svg{width:16px;height:16px;fill:currentColor}
