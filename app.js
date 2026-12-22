@@ -732,6 +732,8 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(translatedCount) ? translatedCount : documentInfo.word_count;
   const countUnit = Number.isFinite(translatedCount) ? result.translation.word_count_unit || "words" : "words";
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
+  window.__dcCurrentJobId = jobId;
+  window.__dcCurrentApi = api;
   window.__dcParsedText = documentInfo.parsed_text || "";
   window.__dcWordBoxes = Array.isArray(documentInfo.word_boxes)
     ? documentInfo.word_boxes
@@ -2307,10 +2309,35 @@ function bindLanguagePicker(pickerId, items, initialCode, onSelect) {
   search.onclick = (e) => e.stopPropagation();
 }
 
-window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, selectedTargetCode = "") {
+window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, selectedTargetCode = "", selectedSourceCode = "auto") {
   const code = (detectedCode || "").toLowerCase();
   const sourceItems = [["auto", "Detected Language"], ...TOP_30_LANGUAGES.filter(([c]) => c !== code)];
-  bindLanguagePicker("gt-source-picker", sourceItems, "auto");
+  bindLanguagePicker("gt-source-picker", sourceItems, selectedSourceCode || "auto", async (newCode) => {
+    const jobId = window.__dcCurrentJobId;
+    const api = window.__dcCurrentApi;
+    if (!jobId || !api) return;
+    const summaryEl = $("gt-summary");
+    const prevSummary = summaryEl ? summaryEl.textContent : "";
+    if (summaryEl) summaryEl.textContent = "Re-scanning…";
+    try {
+      const form = new FormData();
+      form.append("source_language", newCode);
+      const res = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}/reocr`, {
+        method: "POST",
+        body: form,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const updated = await res.json();
+      renderProgressivePreview(updated, api, processingGeneration, selectedTargetCode || "", jobId);
+      window.setupGtLanguagePickers(
+        updated.document_info?.source_language_code || code,
+        selectedTargetCode,
+        newCode
+      );
+    } catch {
+      if (summaryEl) summaryEl.textContent = prevSummary;
+    }
+  });
   const targets = TOP_30_LANGUAGES;
   const initialTarget = targets.some(([targetCode]) => targetCode === selectedTargetCode)
     ? selectedTargetCode
