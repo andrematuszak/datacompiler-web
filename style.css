@@ -767,3 +767,9 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .gt-top-bar>.gt-top-right{grid-column:3;grid-row:1}
 .social{display:inline-flex;align-items:center;margin-left:12px;color:var(--mute);text-decoration:none;vertical-align:middle}.social:hover{color:var(--ink)}.social svg{width:16px;height:16px;fill:currentColor}
 .socials{display:inline-flex;align-items:center;gap:16px}.socials .social{margin-left:0}
+
+#gt-source-picker .gt-lang-btn {
+  min-width: 210px;
+  justify-content: space-between;
+  white-space: nowrap;
+}
