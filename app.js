@@ -792,7 +792,11 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
 
   const detectedCode = (documentInfo.source_language_code || "").toLowerCase();
   if (typeof window.setupGtLanguagePickers === "function") {
-    window.setupGtLanguagePickers(detectedCode, targetLanguage);
+    window.setupGtLanguagePickers(
+      window.__dcInitialDetectedCode || detectedCode,
+      targetLanguage,
+      window.__dcSelectedSourceLang || "auto"
+    );
   }
 
   if ($("stats")) {
@@ -2327,7 +2331,7 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
   window.__dcSelectedSourceLang = srcSelected;
   const sourceItems = [
     ["auto", autoLabel],
-    ...TOP_30_LANGUAGES.filter(([c]) => srcSelected !== "auto" || c !== primaryCode),
+    ...TOP_30_LANGUAGES.filter(([c]) => c !== primaryCode),
   ];
   bindLanguagePicker("gt-source-picker", sourceItems, srcSelected, async (newCode) => {
     window.__dcSelectedSourceLang = newCode;
