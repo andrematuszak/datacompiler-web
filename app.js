@@ -734,11 +734,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
   if (jobId && window.__dcInitialJobId !== jobId) {
     window.__dcInitialJobId = jobId;
-    window.__dcInitialDiagnostic = diagnostic;
+    window.__dcInitialDiagnostic = null;
     window.__dcInitialDetectedCode = "";
   }
   if (jobId && !window.__dcInitialDetectedCode && diagnostic.document_info?.source_language_code) {
     window.__dcInitialDetectedCode = diagnostic.document_info.source_language_code.toLowerCase();
+    window.__dcInitialDiagnostic = diagnostic;
   }
   window.__dcCurrentJobId = jobId;
   window.__dcCurrentApi = api;
@@ -2362,9 +2363,11 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
         const sv = $("source-visual");
         if (sv) sv.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
       }
+      const nextDetected = updated.document_info?.source_language_code || window.__dcInitialDetectedCode || code;
+      const nextTarget = newCode === "auto" ? (window.__dcInitialDetectedCode || nextDetected) : selectedTargetCode;
       window.setupGtLanguagePickers(
-        updated.document_info?.source_language_code || code,
-        selectedTargetCode,
+        nextDetected,
+        nextTarget,
         newCode
       );
     } catch (err) {
