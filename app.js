@@ -2311,8 +2311,12 @@ function bindLanguagePicker(pickerId, items, initialCode, onSelect) {
 
 window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, selectedTargetCode = "", selectedSourceCode = "auto") {
   const code = (detectedCode || "").toLowerCase();
-  const sourceItems = [["auto", "Detected Language"], ...TOP_30_LANGUAGES.filter(([c]) => c !== code)];
-  bindLanguagePicker("gt-source-picker", sourceItems, selectedSourceCode || "auto", async (newCode) => {
+  const srcSelected = selectedSourceCode || "auto";
+  const sourceItems = [
+    ["auto", "Detected Language"],
+    ...TOP_30_LANGUAGES.filter(([c]) => srcSelected !== "auto" || c !== code),
+  ];
+  bindLanguagePicker("gt-source-picker", sourceItems, srcSelected, async (newCode) => {
     const jobId = window.__dcCurrentJobId;
     const api = window.__dcCurrentApi;
     if (!jobId || !api) return;
