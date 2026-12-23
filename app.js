@@ -2336,6 +2336,9 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
         primaryCode,
         "auto"
       );
+      const targetBtnText = document.querySelector("#gt-target-picker .gt-lang-btn-text");
+      const primaryItem = TOP_30_LANGUAGES.find(([c]) => c === primaryCode);
+      if (targetBtnText && primaryItem) targetBtnText.textContent = primaryItem[1];
       return;
     }
     const summaryEl = $("gt-summary");
