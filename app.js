@@ -2334,7 +2334,8 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
         selectedTargetCode,
         newCode
       );
-    } catch {
+    } catch (err) {
+      console.error("reocr failed:", err);
       if (summaryEl) summaryEl.textContent = prevSummary;
     }
   });
