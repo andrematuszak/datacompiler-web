@@ -735,7 +735,10 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   if (jobId && window.__dcInitialJobId !== jobId) {
     window.__dcInitialJobId = jobId;
     window.__dcInitialDiagnostic = diagnostic;
-    window.__dcInitialDetectedCode = (diagnostic.document_info?.source_language_code || "").toLowerCase();
+    window.__dcInitialDetectedCode = "";
+  }
+  if (jobId && !window.__dcInitialDetectedCode && diagnostic.document_info?.source_language_code) {
+    window.__dcInitialDetectedCode = diagnostic.document_info.source_language_code.toLowerCase();
   }
   window.__dcCurrentJobId = jobId;
   window.__dcCurrentApi = api;
