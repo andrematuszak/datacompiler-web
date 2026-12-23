@@ -776,7 +776,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
       ? documentInfo.uncertain_count
       : window.__dcUncertainPassages.length;
     summaryEl.textContent = summaryParts.join(" · ");
-    if (uncertainCount > 0 && !targetLanguage) {
+    if (uncertainCount > 0 && !targetLanguage && (!window.__dcSelectedSourceLang || window.__dcSelectedSourceLang === "auto")) {
       summaryEl.append(el("span", { className: "gt-uncertain-count" },
         `${summaryParts.length ? " · " : ""}${uncertainCount} uncertain passage${uncertainCount > 1 ? "s" : ""}`));
     }
