@@ -732,6 +732,10 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(translatedCount) ? translatedCount : documentInfo.word_count;
   const countUnit = Number.isFinite(translatedCount) ? result.translation.word_count_unit || "words" : "words";
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
+  if (jobId && window.__dcInitialJobId !== jobId) {
+    window.__dcInitialJobId = jobId;
+    window.__dcInitialDiagnostic = diagnostic;
+  }
   window.__dcCurrentJobId = jobId;
   window.__dcCurrentApi = api;
   window.__dcParsedText = documentInfo.parsed_text || "";
@@ -2312,14 +2316,26 @@ function bindLanguagePicker(pickerId, items, initialCode, onSelect) {
 window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, selectedTargetCode = "", selectedSourceCode = "auto") {
   const code = (detectedCode || "").toLowerCase();
   const srcSelected = selectedSourceCode || "auto";
+  window.__dcSelectedSourceLang = srcSelected;
   const sourceItems = [
     ["auto", "Detected Language"],
     ...TOP_30_LANGUAGES.filter(([c]) => srcSelected !== "auto" || c !== code),
   ];
   bindLanguagePicker("gt-source-picker", sourceItems, srcSelected, async (newCode) => {
+    window.__dcSelectedSourceLang = newCode;
     const jobId = window.__dcCurrentJobId;
     const api = window.__dcCurrentApi;
     if (!jobId || !api) return;
+    if (newCode === "auto" && window.__dcInitialJobId === jobId && window.__dcInitialDiagnostic) {
+      const initial = window.__dcInitialDiagnostic;
+      renderProgressivePreview(initial, api, processingGeneration, selectedTargetCode || "", jobId);
+      window.setupGtLanguagePickers(
+        initial.document_info?.source_language_code || code,
+        selectedTargetCode,
+        "auto"
+      );
+      return;
+    }
     const summaryEl = $("gt-summary");
     const prevSummary = summaryEl ? summaryEl.textContent : "";
     if (summaryEl) summaryEl.textContent = "Re-scanning…";
@@ -2333,6 +2349,11 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const updated = await res.json();
       renderProgressivePreview(updated, api, processingGeneration, selectedTargetCode || "", jobId);
+      if (newCode !== "auto") {
+        window.__dcUncertainPassages = [];
+        const sv = $("source-visual");
+        if (sv) sv.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
+      }
       window.setupGtLanguagePickers(
         updated.document_info?.source_language_code || code,
         selectedTargetCode,
