@@ -230,6 +230,10 @@ function resetForNewFile() {
   const work = $("work");
   work.classList.remove("single-document-preview", "is-reloading", "handwriting-preview");
   work.hidden = true;
+  window.__dcInitialJobId = "";
+  window.__dcInitialDetectedCode = "";
+  window.__dcInitialDiagnostic = null;
+  window.__dcSelectedSourceLang = "auto";
   $("source-panel").hidden = false;
   $("translation-panel").hidden = false;
   $("upload-panel").hidden = false;           // the drop zone shows "Analyzing…" while Core works
@@ -732,12 +736,13 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const wordCount = Number.isFinite(translatedCount) ? translatedCount : documentInfo.word_count;
   const countUnit = Number.isFinite(translatedCount) ? result.translation.word_count_unit || "words" : "words";
   const compiledBytes = documentInfo.compiled_size_bytes || uploadedBytes;
-  if (jobId && window.__dcInitialJobId !== jobId) {
-    window.__dcInitialJobId = jobId;
+  const effectiveJobId = jobId || diagnostic.job_id || "";
+  if (effectiveJobId && window.__dcInitialJobId !== effectiveJobId) {
+    window.__dcInitialJobId = effectiveJobId;
     window.__dcInitialDiagnostic = null;
     window.__dcInitialDetectedCode = "";
   }
-  if (jobId && !window.__dcInitialDetectedCode && diagnostic.document_info?.source_language_code) {
+  if (effectiveJobId && !window.__dcInitialDetectedCode && diagnostic.document_info?.source_language_code && (!window.__dcSelectedSourceLang || window.__dcSelectedSourceLang === "auto")) {
     window.__dcInitialDetectedCode = diagnostic.document_info.source_language_code.toLowerCase();
     window.__dcInitialDiagnostic = diagnostic;
   }
@@ -2028,6 +2033,10 @@ const gtClose = $("gt-close");
 if (gtClose) {
   gtClose.addEventListener("click", () => {
     processingGeneration += 1;
+    window.__dcInitialJobId = "";
+    window.__dcInitialDetectedCode = "";
+    window.__dcInitialDiagnostic = null;
+    window.__dcSelectedSourceLang = "auto";
     if ($("work")) $("work").hidden = true;
     if ($("upload-panel")) $("upload-panel").hidden = false;
     const drop = $("drop");
