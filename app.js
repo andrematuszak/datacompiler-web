@@ -735,6 +735,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   if (jobId && window.__dcInitialJobId !== jobId) {
     window.__dcInitialJobId = jobId;
     window.__dcInitialDiagnostic = diagnostic;
+    window.__dcInitialDetectedCode = (diagnostic.document_info?.source_language_code || "").toLowerCase();
   }
   window.__dcCurrentJobId = jobId;
   window.__dcCurrentApi = api;
@@ -2328,7 +2329,7 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
     if (!jobId || !api) return;
     if (newCode === "auto" && window.__dcInitialJobId === jobId && window.__dcInitialDiagnostic) {
       const initial = window.__dcInitialDiagnostic;
-      const primaryCode = initial.document_info?.source_language_code || code;
+      const primaryCode = window.__dcInitialDetectedCode || initial.document_info?.source_language_code || code;
       renderProgressivePreview(initial, api, processingGeneration, "", jobId);
       window.setupGtLanguagePickers(
         primaryCode,
