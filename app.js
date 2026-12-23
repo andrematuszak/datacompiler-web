@@ -2342,54 +2342,23 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
     ["auto", autoLabel],
     ...TOP_30_LANGUAGES.filter(([c]) => c !== primaryCode),
   ];
-  bindLanguagePicker("gt-source-picker", sourceItems, srcSelected, async (newCode) => {
+  bindLanguagePicker("gt-source-picker", sourceItems, srcSelected, (newCode) => {
     window.__dcSelectedSourceLang = newCode;
     const jobId = window.__dcCurrentJobId;
     const api = window.__dcCurrentApi;
     if (!jobId || !api) return;
     if (newCode === "auto" && window.__dcInitialJobId === jobId && window.__dcInitialDiagnostic) {
       const initial = window.__dcInitialDiagnostic;
-      const primaryCode = window.__dcInitialDetectedCode || initial.document_info?.source_language_code || code;
+      const pCode = window.__dcInitialDetectedCode || initial.document_info?.source_language_code || code;
       renderProgressivePreview(initial, api, processingGeneration, "", jobId);
-      window.setupGtLanguagePickers(
-        primaryCode,
-        primaryCode,
-        "auto"
-      );
-      const targetBtnText = document.querySelector("#gt-target-picker .gt-lang-btn-text");
-      const primaryItem = TOP_30_LANGUAGES.find(([c]) => c === primaryCode);
-      if (targetBtnText && primaryItem) targetBtnText.textContent = primaryItem[1];
+      window.setupGtLanguagePickers(pCode, pCode, "auto");
       return;
     }
-    const summaryEl = $("gt-summary");
-    const prevSummary = summaryEl ? summaryEl.textContent : "";
-    if (summaryEl) summaryEl.textContent = "Re-scanning…";
-    try {
-      const form = new FormData();
-      form.append("source_language", newCode);
-      const res = await fetch(`${api}/v1/diagnostics/${encodeURIComponent(jobId)}/reocr`, {
-        method: "POST",
-        body: form,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const updated = await res.json();
-      renderProgressivePreview(updated, api, processingGeneration, selectedTargetCode || "", jobId);
-      if (newCode !== "auto") {
-        window.__dcUncertainPassages = [];
-        const sv = $("source-visual");
-        if (sv) sv.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
-      }
-      const nextDetected = updated.document_info?.source_language_code || window.__dcInitialDetectedCode || code;
-      const nextTarget = newCode === "auto" ? (window.__dcInitialDetectedCode || nextDetected) : selectedTargetCode;
-      window.setupGtLanguagePickers(
-        nextDetected,
-        nextTarget,
-        newCode
-      );
-    } catch (err) {
-      console.error("reocr failed:", err);
-      if (summaryEl) summaryEl.textContent = prevSummary;
-    }
+    window.__dcUncertainPassages = [];
+    const sv = $("source-visual");
+    if (sv) sv.querySelectorAll(".gt-reticle").forEach((el) => el.remove());
+    const uncertainEl = document.querySelector("#gt-summary .gt-uncertain-count");
+    if (uncertainEl) uncertainEl.remove();
   });
   const targets = TOP_30_LANGUAGES;
   const initialTarget = targets.some(([targetCode]) => targetCode === selectedTargetCode)
