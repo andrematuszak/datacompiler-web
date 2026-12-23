@@ -2328,10 +2328,11 @@ window.setupGtLanguagePickers = function setupGtLanguagePickers(detectedCode, se
     if (!jobId || !api) return;
     if (newCode === "auto" && window.__dcInitialJobId === jobId && window.__dcInitialDiagnostic) {
       const initial = window.__dcInitialDiagnostic;
-      renderProgressivePreview(initial, api, processingGeneration, selectedTargetCode || "", jobId);
+      const primaryCode = initial.document_info?.source_language_code || code;
+      renderProgressivePreview(initial, api, processingGeneration, "", jobId);
       window.setupGtLanguagePickers(
-        initial.document_info?.source_language_code || code,
-        selectedTargetCode,
+        primaryCode,
+        primaryCode,
         "auto"
       );
       return;
