@@ -2175,6 +2175,40 @@ window.renderUncertainReticles = function renderUncertainReticles() {
       });
       visual.appendChild(r);
     }
+    const uncertainIndexes = new Set((window.__dcUncertainPassages || []).map((p) =>
+      (window.__dcWordBoxes || []).findIndex((box) =>
+        ["x", "y", "width", "height"].every((key) => Number(box[key]) === Number(p[key])))));
+    (window.__dcWordBoxes || []).forEach((word, wordIndex) => {
+      if (uncertainIndexes.has(wordIndex)) return;
+      const target = document.createElement("div");
+      target.className = "gt-word-edit-target";
+      target.style.left = `${imgRect.left - visRect.left + word.x * imgRect.width}px`;
+      target.style.top = `${imgRect.top - visRect.top + word.y * imgRect.height}px`;
+      target.style.width = `${Math.max(10, word.width * imgRect.width)}px`;
+      target.style.height = `${Math.max(10, word.height * imgRect.height)}px`;
+      target.setAttribute("aria-label", `Click to edit ${word.text || "word"}`);
+      target.tabIndex = 0;
+      target.setAttribute("role", "button");
+      let stickerTimer;
+      target.addEventListener("mouseenter", () => {
+        stickerTimer = setTimeout(() => target.classList.add("show-edit-sticker"), 1000);
+      });
+      target.addEventListener("mouseleave", () => {
+        clearTimeout(stickerTimer);
+        target.classList.remove("show-edit-sticker");
+      });
+      target.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openWordCorrectionEditor(wordIndex, word, target, visual);
+      });
+      target.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openWordCorrectionEditor(wordIndex, word, target, visual);
+        }
+      });
+      visual.appendChild(target);
+    });
   };
   if (img.complete) {
     place();
@@ -2182,6 +2216,31 @@ window.renderUncertainReticles = function renderUncertainReticles() {
     img.addEventListener("load", place, { once: true });
   }
 };
+function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
+  visual.querySelectorAll(".gt-correction-popover").forEach((item) => item.remove());
+  const popover = document.createElement("div");
+  popover.className = "gt-correction-popover";
+  popover.addEventListener("click", (event) => event.stopPropagation());
+  const form = document.createElement("form");
+  form.className = "gt-correction-form";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = word.text || "";
+  input.setAttribute("aria-label", "Correct the word");
+  input.autocomplete = "off";
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.textContent = "Apply";
+  form.append(input, submit);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitWordCorrection(wordIndex, input.value, popover);
+  });
+  popover.append(form);
+  anchor.append(popover);
+  input.focus();
+  input.select();
+}
 async function submitWordCorrection(wordIndex, replacement, popover) {
   const isFrench = document.documentElement.lang?.startsWith("fr");
   if (!Number.isInteger(wordIndex) || wordIndex < 0 || !replacement.trim()) return;
