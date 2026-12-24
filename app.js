@@ -2253,6 +2253,7 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     const response = await fetch(`${window.__dcDiagnosticApi}/v1/diagnostics/${encodeURIComponent(window.__dcDiagnosticJobId)}/correct-word`, { method: "POST", body: form });
     if (!response.ok) throw new Error("Correction failed");
     const result = await response.json();
+    popover.remove();
     if (typeof result.parsed_text === "string") window.__dcParsedText = result.parsed_text;
     if (!window.__dcDisplayedTarget) window.__dcDisplayedText = window.__dcParsedText;
     window.__dcCompiledUrl = artifactUrl(window.__dcDiagnosticApi, result.preview_png_url) || window.__dcCompiledUrl;
