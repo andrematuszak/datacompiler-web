@@ -831,13 +831,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const download = $("gt-download");
   if (download) {
     const targetQuery = showTranslated ? `?target_language=${encodeURIComponent(targetLanguage)}` : "";
+    download.href = `${api}/v1/diagnostics/${encodeURIComponent(jobId)}/download${targetQuery}`;
     const filename = documentInfo.original_filename || "document.png";
     const dot = filename.lastIndexOf(".");
     const stem = dot > 0 ? filename.slice(0, dot) : filename;
     const extension = dot > 0 ? filename.slice(dot) : ".png";
-    const dlName = `${stem}-compiled${showTranslated ? `-${targetLanguage}` : ""}${extension}`;
-    download.href = `${api}/v1/diagnostics/${encodeURIComponent(jobId)}/download/${encodeURIComponent(dlName)}${targetQuery}`;
-    download.download = dlName;
+    download.download = `${stem}-compiled${showTranslated ? `-${targetLanguage}` : ""}${extension}`;
   }
   const sourceVisual = $("source-visual");
   const displayUrl = showTranslated ? translatedUrl : window.__dcCompiledUrl;
