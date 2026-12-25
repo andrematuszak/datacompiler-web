@@ -2242,7 +2242,10 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
     event.preventDefault();
     submitWordCorrection(wordIndex, input.value, popover);
   });
+  popover.addEventListener("keydown", (event) => event.stopPropagation());
+  popover.addEventListener("click", (event) => event.stopPropagation());
   popover.append(form);
+  anchor.classList.add("is-editing");
   anchor.append(popover);
   input.focus();
   input.select();
@@ -2250,6 +2253,8 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
 async function submitWordCorrection(wordIndex, replacement, popover) {
   const isFrench = document.documentElement.lang?.startsWith("fr");
   if (!Number.isInteger(wordIndex) || wordIndex < 0 || !replacement.trim()) return;
+  const anchor = popover.parentElement;
+  if (anchor) anchor.classList.remove("is-editing");
   const form = new FormData();
   form.append("word_index", String(wordIndex));
   form.append("text", replacement.trim());
