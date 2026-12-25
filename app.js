@@ -2228,6 +2228,12 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
   input.value = word.text || "";
   input.setAttribute("aria-label", "Correct the word");
   input.autocomplete = "off";
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Apply";
