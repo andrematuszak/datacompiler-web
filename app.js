@@ -2231,7 +2231,7 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      form.requestSubmit();
+      submitWordCorrection(wordIndex, input.value, popover);
     }
   });
   const submit = document.createElement("button");
