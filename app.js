@@ -2228,6 +2228,12 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
   input.value = word.text || "";
   input.setAttribute("aria-label", "Correct the word");
   input.autocomplete = "off";
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      submitWordCorrection(wordIndex, input.value, popover);
+    }
+  });
   const submit = document.createElement("button");
   submit.type = "submit";
   submit.textContent = "Apply";
@@ -2246,11 +2252,8 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
   const isFrench = document.documentElement.lang?.startsWith("fr");
   if (!Number.isInteger(wordIndex) || wordIndex < 0 || !replacement.trim()) return;
   const anchor = popover.parentElement;
-  popover.remove();
+  popover.hidden = true;
   if (anchor) anchor.classList.remove("is-editing");
-  if (Array.isArray(window.__dcWordBoxes) && window.__dcWordBoxes[wordIndex]) {
-    window.__dcWordBoxes[wordIndex].text = replacement.trim();
-  }
   const form = new FormData();
   form.append("word_index", String(wordIndex));
   form.append("text", replacement.trim());
