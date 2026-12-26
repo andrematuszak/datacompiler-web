@@ -2176,6 +2176,9 @@ window.renderUncertainReticles = function renderUncertainReticles() {
       r.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openCorrection(event); }
       });
+      if (window.__dcEditedWordIndexes && window.__dcEditedWordIndexes.has(wordIndex)) {
+        r.classList.add("was-edited");
+      }
       visual.appendChild(r);
     }
     const uncertainIndexes = new Set((window.__dcUncertainPassages || []).map((p) =>
@@ -2262,6 +2265,8 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
     anchor.classList.add("just-edited");
     if (anchor.classList.contains("gt-reticle")) {
       anchor.classList.add("was-edited");
+      window.__dcEditedWordIndexes = window.__dcEditedWordIndexes || new Set();
+      window.__dcEditedWordIndexes.add(wordIndex);
     } else {
       setTimeout(() => anchor.classList.remove("just-edited"), 1200);
     }
