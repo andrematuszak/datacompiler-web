@@ -778,7 +778,10 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 
 .is-editing::after,
 .is-editing::before,
-.is-editing .gt-sticky-note {
+.is-editing .gt-sticky-note,
+.just-edited::after,
+.just-edited::before,
+.just-edited .gt-sticky-note {
   display: none !important;
   opacity: 0 !important;
 }

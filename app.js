@@ -2164,7 +2164,10 @@ window.renderUncertainReticles = function renderUncertainReticles() {
           submitEvent.preventDefault();
           submitWordCorrection(wordIndex, input.value, popover);
         });
+        popover.addEventListener("keydown", (event) => event.stopPropagation());
+        popover.addEventListener("click", (event) => event.stopPropagation());
         popover.append(form);
+        r.classList.add("is-editing");
         r.append(popover);
         input.focus();
         input.select();
@@ -2254,7 +2257,11 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
   const isFrench = document.documentElement.lang?.startsWith("fr");
   if (!Number.isInteger(wordIndex) || wordIndex < 0 || !replacement.trim()) return;
   const anchor = popover.parentElement;
-  if (anchor) anchor.classList.remove("is-editing");
+  if (anchor) {
+    anchor.classList.remove("is-editing");
+    anchor.classList.add("just-edited");
+    setTimeout(() => anchor.classList.remove("just-edited"), 1200);
+  }
   const form = new FormData();
   form.append("word_index", String(wordIndex));
   form.append("text", replacement.trim());
