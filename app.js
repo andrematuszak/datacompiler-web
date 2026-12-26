@@ -2260,7 +2260,11 @@ async function submitWordCorrection(wordIndex, replacement, popover) {
   if (anchor) {
     anchor.classList.remove("is-editing");
     anchor.classList.add("just-edited");
-    setTimeout(() => anchor.classList.remove("just-edited"), 1200);
+    if (anchor.classList.contains("gt-reticle")) {
+      anchor.classList.add("was-edited");
+    } else {
+      setTimeout(() => anchor.classList.remove("just-edited"), 1200);
+    }
   }
   const form = new FormData();
   form.append("word_index", String(wordIndex));

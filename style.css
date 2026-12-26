@@ -781,7 +781,10 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
 .is-editing .gt-sticky-note,
 .just-edited::after,
 .just-edited::before,
-.just-edited .gt-sticky-note {
+.just-edited .gt-sticky-note,
+.was-edited::after,
+.was-edited::before,
+.was-edited .gt-sticky-note {
   display: none !important;
   opacity: 0 !important;
 }
