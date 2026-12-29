@@ -2164,7 +2164,9 @@ window.renderUncertainReticles = function renderUncertainReticles() {
           submitEvent.preventDefault();
           submitWordCorrection(wordIndex, input.value, popover);
         });
-        popover.addEventListener("keydown", (event) => event.stopPropagation());
+        popover.addEventListener("keydown", (event) => {
+          if (event.key !== "Escape") event.stopPropagation();
+        });
         popover.addEventListener("click", (event) => event.stopPropagation());
         popover.append(form);
         r.classList.add("is-editing");
@@ -2248,7 +2250,9 @@ function openWordCorrectionEditor(wordIndex, word, anchor, visual) {
     event.preventDefault();
     submitWordCorrection(wordIndex, input.value, popover);
   });
-  popover.addEventListener("keydown", (event) => event.stopPropagation());
+  popover.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") event.stopPropagation();
+  });
   popover.addEventListener("click", (event) => event.stopPropagation());
   popover.append(form);
   anchor.classList.add("is-editing");
@@ -2478,3 +2482,13 @@ document.addEventListener("click", () => {
 });
 
 window.setupGtLanguagePickers("");
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    document.querySelectorAll(".gt-correction-popover").forEach((pop) => {
+      const anchor = pop.parentElement;
+      if (anchor) anchor.classList.remove("is-editing");
+      pop.remove();
+    });
+  }
+});
