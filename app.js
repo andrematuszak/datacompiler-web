@@ -834,6 +834,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   const translatedUrl = result.translation?.preview?.target_text_url
     || (selectedTranslation?.sample_png_url ? artifactUrl(api, selectedTranslation.sample_png_url) : "");
   const showTranslated = Boolean(targetLanguage && translatedUrl);
+  const translationReady = Boolean(targetLanguage && selectedTranslation?.sample_png_url);
   comparisonView = showTranslated ? "translated" : "original";
   window.__dcDisplayedText = showTranslated ? (selectedTranslation?.translated_text ?? "") : window.__dcParsedText;
   window.__dcDisplayedTarget = showTranslated ? targetLanguage : "";
@@ -854,7 +855,7 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
   $("translation-panel").hidden = true;
   $("transcription-warning").hidden = true;
   $("source-status").hidden = true;
-  setTranslationProgress(Boolean(targetLanguage && !showTranslated));
+  setTranslationProgress(Boolean(targetLanguage && !showTranslated && !translationReady));
   $("work").classList.add("single-document-preview");
   $("source-panel").hidden = false;
   $("upload-panel").hidden = true;
@@ -1353,6 +1354,7 @@ function renderHandwritingResult(result) {
   activeDiagnosticTarget = languageCode(result.translation?.target_language || "");
   comparisonResult = result;
   renderProgressivePreview(diagnostic, api, processingGeneration, activeDiagnosticTarget, diagnostic.job_id);
+  if (result.translation?.status === "ready") setTranslationProgress(false);
   window.changeDiagnosticTarget = (code, name) => {
     diagnosticTranslationController?.abort();
     diagnosticTranslationController = null;
