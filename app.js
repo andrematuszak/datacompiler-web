@@ -1104,7 +1104,7 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal
       };
     }
     if (analyzing) continue;
-    if (canStartProgressiveHandwriting(diagnostic) && !targetLanguage) {
+    if ((canStartProgressiveHandwriting(diagnostic) || diagnostic.document?.mode === "native") && !targetLanguage) {
       renderProgressivePreview(diagnostic, api, generation, "", jobId);
       const selectedLanguage = await waitForTargetLanguage(signal, generation);
       if (stale() || !selectedLanguage) return null;
@@ -1122,14 +1122,14 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal
       if (!translateResponse.ok) throw await apiNotice(translateResponse, `Could not start translation: HTTP ${translateResponse.status}`);
       continue;
     }
-    if (diagnostic.status === "awaiting_target" && !canStartProgressiveHandwriting(diagnostic)) {
+    if (diagnostic.status === "awaiting_target" && !canStartProgressiveHandwriting(diagnostic) && diagnostic.document?.mode !== "native") {
       throw new Error("The API returned an unsupported target-selection classification.");
     }
-    if (diagnostic.status === "preview_ready" && scanType === "handwritten") {
+    if (diagnostic.status === "preview_ready" && (scanType === "handwritten" || diagnostic.document?.mode === "native")) {
       renderProgressivePreview(diagnostic, api, generation, targetLanguage, jobId);
     }
     if (diagnostic.status === "done") {
-      if (scanType !== "handwritten") throw new Error("The API completed without a handwritten classification.");
+      if (scanType !== "handwritten" && diagnostic.document?.mode !== "native") throw new Error("The API completed without a handwritten classification.");
       return normalizeDiagnostic(diagnostic, api, targetLanguage);
     }
   }
