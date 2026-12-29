@@ -788,3 +788,15 @@ form[name="contact"] button{justify-self:start;font:inherit;font-weight:700;colo
   display: none !important;
   opacity: 0 !important;
 }
+
+/* Ensure active editing popover stays above all other reticles and hides their sticky notes */
+.gt-reticle.is-editing,
+.gt-word-edit-target.is-editing {
+  z-index: 1000 !important;
+}
+.gt-correction-popover {
+  z-index: 1001 !important;
+}
+#source-visual:has(.is-editing) .gt-sticky-note {
+  display: none !important;
+}
