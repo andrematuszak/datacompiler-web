@@ -829,11 +829,12 @@ function renderProgressivePreview(diagnostic, api, generation, targetLanguage, j
     sourceVisual.style.aspectRatio = `${original.width || 900} / ${original.height || 1273}`;
   }
 
-  const translatedUrl = result.translation?.preview?.target_text_url;
-  const showTranslated = Boolean(targetLanguage && translatedUrl);
-  comparisonView = showTranslated ? "translated" : "original";
   const selectedTranslation = (diagnostic.translations || []).find((item) =>
     String(item.language_code || "").toLowerCase() === String(targetLanguage || "").toLowerCase());
+  const translatedUrl = result.translation?.preview?.target_text_url
+    || (selectedTranslation?.sample_png_url ? artifactUrl(api, selectedTranslation.sample_png_url) : "");
+  const showTranslated = Boolean(targetLanguage && translatedUrl);
+  comparisonView = showTranslated ? "translated" : "original";
   window.__dcDisplayedText = showTranslated ? (selectedTranslation?.translated_text ?? "") : window.__dcParsedText;
   window.__dcDisplayedTarget = showTranslated ? targetLanguage : "";
   const download = $("gt-download");
