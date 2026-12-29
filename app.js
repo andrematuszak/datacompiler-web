@@ -317,6 +317,14 @@ async function process(file) {
       }
       result = await callApi(file, controller.signal, generation, requestId);
       if (result && diagnosticFallback) {
+        const quickDocument = diagnosticFallback.document || {};
+        result.document ||= {};
+        if (!result.document.source_language && quickDocument.source_language) {
+          result.document.source_language = quickDocument.source_language;
+        }
+        if (!result.document.source_language_code && quickDocument.source_language_code) {
+          result.document.source_language_code = quickDocument.source_language_code;
+        }
         result.webDiagnosticFallback = diagnosticFallback;
       }
     }
