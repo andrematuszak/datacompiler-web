@@ -1380,6 +1380,7 @@ function renderHandwritingResult(result) {
         renderedResult = normalized;
         activeDiagnosticTarget = code;
         renderProgressivePreview(updated, api, generation, code, diagnostic.job_id);
+        setTranslationProgress(false);
       } catch (error) {
         if (controller.signal.aborted || generation !== processingGeneration) return;
         setTranslationProgress(false);
