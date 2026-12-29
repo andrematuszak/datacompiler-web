@@ -1096,7 +1096,7 @@ async function callDiagnosticApi(file, firstPageOnlyConfirmed, requestId, signal
     if (diagnostic.status === "cancelled") {
       throw new Error(diagnostic.message || "Document analysis was cancelled.");
     }
-    if (diagnostic.status === "fallback_required" || diagnostic.document?.mode === "native") {
+    if (diagnostic.status === "fallback_required") {
       return {
         fallbackToLegacy: true,
         fallbackReason: diagnostic.message || "Using the existing processing flow.",
