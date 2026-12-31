@@ -2209,7 +2209,7 @@ window.renderUncertainReticles = function renderUncertainReticles() {
       target.setAttribute("role", "button");
       let stickerTimer;
       target.addEventListener("mouseenter", () => {
-        stickerTimer = setTimeout(() => target.classList.add("show-edit-sticker"), 1000);
+        stickerTimer = setTimeout(() => target.classList.add("show-edit-sticker"), 300);
       });
       target.addEventListener("mouseleave", () => {
         clearTimeout(stickerTimer);
