@@ -290,12 +290,6 @@ async function process(file) {
   try {
     resetForNewFile();
     showProcessing();
-    if (firstPageOnlyConfirmed) {
-      showProcessing("File is too large and only a single page will be processed");
-      await sleep(5000);
-      if (generation !== processingGeneration || controller.signal.aborted) return;
-      showProcessing();
-    }
     if (CONFIG.DEMO) {
       const result = await demoResult();
       if (generation === processingGeneration && !controller.signal.aborted) render(result);
